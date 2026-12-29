@@ -50,20 +50,53 @@ jobs:
           # Full history so the history.jsonl commit-back can rebase cleanly.
           fetch-depth: 0
 
+      # Secrets are set per repo, so a repo that copied the workflow but not the
+      # keys lands here. Skip merges with a warning before the slow installs; a
+      # manual run still fails, since someone is waiting on a post.
+      - name: Check secrets
+        id: preflight
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+        run: |
+          missing=""
+          for name in GEMINI_API_KEY X_API_KEY X_API_SECRET X_ACCESS_TOKEN X_ACCESS_TOKEN_SECRET; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -z "$missing" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          msg="Nothing was posted to X. Missing secrets:$missing. Add them in this repo under Settings > Secrets and variables > Actions."
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "::error title=Auto-post not set up::$msg"
+            exit 1
+          fi
+          echo "::warning title=Auto-post skipped::$msg"
+
       - uses: actions/setup-node@v4
+        if: steps.preflight.outputs.ready == 'true'
         with:
           node-version: '20'
 
       - name: Install npm deps
+        if: steps.preflight.outputs.ready == 'true'
         working-directory: .github/auto-post
         run: npm install --no-audit --no-fund
 
       - name: Install Chromium for Playwright
+        if: steps.preflight.outputs.ready == 'true'
         working-directory: .github/auto-post
         run: npx playwright install --with-deps chromium
 
       - name: Resolve repo homepage URL
         id: meta
+        if: steps.preflight.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -80,7 +113,7 @@ jobs:
       # Optional vars: DEPLOY_GATE_SHA_JSON_PATH (jq path, default .commit),
       # DEPLOY_GATE_TIMEOUT_SECONDS (default 720).
       - name: Wait for deploy
-        if: github.event_name == 'push' && vars.DEPLOY_GATE_HEALTH_URL != ''
+        if: steps.preflight.outputs.ready == 'true' && github.event_name == 'push' && vars.DEPLOY_GATE_HEALTH_URL != ''
         env:
           TARGET_SHA: ${{ github.sha }}
           HEALTH_URL: ${{ vars.DEPLOY_GATE_HEALTH_URL }}
@@ -103,6 +136,7 @@ jobs:
 
       - name: Generate post and publish to X
         id: post
+        if: steps.preflight.outputs.ready == 'true'
         working-directory: .github/auto-post
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -169,7 +203,7 @@ jobs:
 
       - name: Persist post history
         # Skip in dry-run: nothing was posted, so there's no history to commit.
-        if: success() && github.event.inputs.dry-run != 'true'
+        if: success() && steps.preflight.outputs.ready == 'true' && github.event.inputs.dry-run != 'true'
         # Commit as the triggering actor's real github-noreply identity. A
         # fabricated bot identity can be rejected by deploy platforms that map
         # commit author → GitHub account (e.g. Vercel deploys it as "Blocked").

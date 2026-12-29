@@ -123,16 +123,49 @@ inputs:
 runs:
   using: composite
   steps:
+    # Secrets are set per repo, so a repo that copied the workflow but not the
+    # keys lands here. Skip merges with a warning before the slow installs; a
+    # manual run still fails, since someone is waiting on a post.
+    - name: Check secrets
+      id: preflight
+      shell: bash
+      env:
+        GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+        X_API_KEY: ${{ inputs.x-api-key }}
+        X_API_SECRET: ${{ inputs.x-api-secret }}
+        X_ACCESS_TOKEN: ${{ inputs.x-access-token }}
+        X_ACCESS_TOKEN_SECRET: ${{ inputs.x-access-token-secret }}
+      run: |
+        missing=""
+        for name in GEMINI_API_KEY X_API_KEY X_API_SECRET X_ACCESS_TOKEN X_ACCESS_TOKEN_SECRET; do
+          [ -n "${!name}" ] || missing="$missing $name"
+        done
+        if [ -z "$missing" ]; then
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        echo "ready=false" >> "$GITHUB_OUTPUT"
+        msg="Nothing was posted to X. Missing secrets:$missing. Add them in this repo under Settings > Secrets and variables > Actions."
+        echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+          echo "::error title=Auto-post not set up::$msg"
+          exit 1
+        fi
+        echo "::warning title=Auto-post skipped::$msg"
+
     - uses: actions/setup-node@v4
+      if: steps.preflight.outputs.ready == 'true'
       with:
         node-version: '20'
 
     - name: Install action deps
+      if: steps.preflight.outputs.ready == 'true'
       shell: bash
       working-directory: ${{ github.action_path }}
       run: npm install --no-audit --no-fund
 
     - name: Install Chromium for Playwright
+      if: steps.preflight.outputs.ready == 'true'
       shell: bash
       working-directory: ${{ github.action_path }}
       run: npx playwright install --with-deps chromium
@@ -143,7 +176,7 @@ runs:
     # Push-only: backfills target already-landed SHAs that won't match prod, so
     # they screenshot prod as-is.
     - name: Wait for deploy
-      if: github.event_name == 'push' && inputs.deploy-gate-health-url != ''
+      if: steps.preflight.outputs.ready == 'true' && github.event_name == 'push' && inputs.deploy-gate-health-url != ''
       shell: bash
       env:
         TARGET_SHA: ${{ github.sha }}
@@ -167,6 +200,7 @@ runs:
 
     - name: Generate post and publish to X
       id: post
+      if: steps.preflight.outputs.ready == 'true'
       shell: bash
       working-directory: ${{ github.workspace }}
       env:
@@ -218,7 +252,7 @@ runs:
       # Skip in dry-run: post.mjs writes no history.jsonl (nothing was posted),
       # so there's nothing to commit — and the data dir may not even exist in
       # referenced mode, which would make `git add` fail.
-      if: success() && inputs.dry-run != 'true'
+      if: success() && steps.preflight.outputs.ready == 'true' && inputs.dry-run != 'true'
       shell: bash
       working-directory: ${{ github.workspace }}
       env:

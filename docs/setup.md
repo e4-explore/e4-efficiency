@@ -279,6 +279,14 @@ that exist, or tighten the pick prompt in `post.mjs`.
 tomorrow, or upgrade the key. (Model 404s are handled automatically by the
 fallback chain; pin one with the `gemini-model` input if needed.)
 
+**Gemini 503 errors ("overloaded")** — handled automatically: each model gets
+quick retries, then the next one is tried, then the run waits (up to 4 minutes
+in total) and goes round again. If it still fails, re-run the job later.
+
+**"Auto-post skipped" warning, nothing posted** — one or more of the five
+secrets is missing in this repo (§4). Secrets are per repo, so they don't carry
+over from another project. Manual runs fail instead of skipping.
+
 **X 401 / 403 on `media/upload`** — almost always permissions. Regenerate
 your access tokens after switching the app to Read+Write.
 

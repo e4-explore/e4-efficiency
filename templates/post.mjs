@@ -62,11 +62,17 @@ const GEMINI_MODELS = [
   'gemini-2.5-flash-lite',
 ];
 
-// Backoff schedule for transient 503s within a single model's attempts.
-// A run makes several gemini() calls (draft, vision pick, verification,
-// editor); kept short so repeated overload across calls can't blow past
-// the workflow's job timeout.
+// Backoff schedule for transient 503s within a single model's attempts, before
+// moving on to the next model in the chain.
 const GEMINI_503_RETRY_DELAYS_MS = [2000, 5000];
+
+// When every usable model is overloaded, wait this long and go through the
+// chain again. A run makes many gemini() calls (draft, vision pick,
+// verification, editor), so these long waits also draw on one per-run budget:
+// repeated overload across calls can't blow past the workflow's job timeout.
+const GEMINI_ROUND_DELAYS_MS = [30_000, 60_000, 120_000];
+const GEMINI_WAIT_BUDGET_MS = 240_000;
+const geminiWaitBudget = { remainingMs: GEMINI_WAIT_BUDGET_MS };
 
 const RUBRIC = `
 Engagement rubric (what makes a post worth reading):
@@ -354,7 +360,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // reasoning tokens count against maxOutputTokens — too small a limit and the
 // budget is spent thinking, truncating the actual JSON. The payloads here are
 // only a few hundred tokens, so the headroom is effectively free.
-export async function gemini(parts, { maxOutputTokens = 8192 } = {}) {
+// `wait` and `budget` are injectable for tests.
+export async function gemini(parts, { maxOutputTokens = 8192, wait = sleep, budget = geminiWaitBudget } = {}) {
   const key = process.env.GEMINI_API_KEY;
   const payload = JSON.stringify({
     contents: [{ role: 'user', parts }],
@@ -366,31 +373,50 @@ export async function gemini(parts, { maxOutputTokens = 8192 } = {}) {
   });
 
   let res;
-  let lastErr = '';
-  for (const model of GEMINI_MODELS) {
-    // 503 means the model is transiently overloaded (Google's own wording:
-    // "high demand... usually temporary") — worth a couple of backed-off
-    // retries on the same model before writing it off. 404/400/other 5xx
-    // are not fixed by waiting, so those fall straight through.
-    for (let attempt = 0; ; attempt++) {
-      res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload },
-      );
-      if (res.ok) break;
-      lastErr = `${res.status} ${await res.text()}`;
-      if (res.status !== 503 || attempt >= GEMINI_503_RETRY_DELAYS_MS.length) break;
-      const delay = GEMINI_503_RETRY_DELAYS_MS[attempt];
-      console.warn(`Model ${model} overloaded (503); retrying in ${delay}ms.`);
-      await sleep(delay);
+  let models = [...GEMINI_MODELS];
+  const errors = new Map(); // model -> its latest error, for the final message
+  const fail = () => new Error(
+    `Gemini call failed: ${[...errors].map(([m, e]) => `[${m}] ${e}`).join(' | ')}`,
+  );
+
+  rounds: for (let round = 0; ; round++) {
+    const overloaded = [];
+    for (const model of models) {
+      // 503 means the model is transiently overloaded (Google's own wording:
+      // "high demand... usually temporary"): a couple of quick retries, then
+      // try the next model, which often has capacity.
+      for (let attempt = 0; ; attempt++) {
+        res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload },
+        );
+        if (res.ok) break rounds;
+        errors.set(model, `${res.status} ${await res.text()}`);
+        if (res.status !== 503 || attempt >= GEMINI_503_RETRY_DELAYS_MS.length) break;
+        const delay = GEMINI_503_RETRY_DELAYS_MS[attempt];
+        console.warn(`Model ${model} overloaded (503); retrying in ${delay}ms.`);
+        await wait(delay);
+      }
+      if (res.status === 503) {
+        overloaded.push(model);
+        console.warn(`Model ${model} still overloaded (503); trying next.`);
+        continue;
+      }
+      // 404/400 mean this model id is unavailable to this key — try the next one.
+      // Anything else (quota, auth, other 5xx) is not fixed by switching models:
+      // stop, unless an earlier model was merely overloaded and may recover.
+      if (res.status !== 404 && res.status !== 400 && !overloaded.length) throw fail();
+      console.warn(`Model ${model} unavailable (${res.status}); trying next.`);
     }
-    if (res.ok) break;
-    // 404/400 mean this model id is unavailable to this key — try the next one.
-    // Anything else (quota, auth, persistent 5xx) is not fixed by switching models: stop.
-    if (res.status !== 404 && res.status !== 400) break;
-    console.warn(`Model ${model} unavailable (${res.status}); trying next.`);
+
+    // Only overloaded models are worth another round.
+    const delay = GEMINI_ROUND_DELAYS_MS[round];
+    if (!overloaded.length || delay === undefined || delay > budget.remainingMs) throw fail();
+    budget.remainingMs -= delay;
+    models = overloaded;
+    console.warn(`Gemini is overloaded; waiting ${delay / 1000}s before trying again.`);
+    await wait(delay);
   }
-  if (!res.ok) throw new Error(`Gemini call failed: ${lastErr}`);
   const body = await res.json();
   const text = body?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) throw new Error(`Gemini returned no text. Body: ${JSON.stringify(body).slice(0, 500)}`);
