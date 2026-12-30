@@ -53,6 +53,23 @@ jobs:
 **Suppress a single commit's post** with `[skip post]` in its message — handy
 for the commit that installs this workflow, so it doesn't post about itself.
 
+**Turn on weekly batching:** set `batch-posts: 'true'` on the action, and add a Saturday schedule plus a manual dispatch to the caller workflow:
+
+```yaml
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['.github/auto-post/history.jsonl']
+  schedule:
+    - cron: '0 14 * * 6' # Saturday morning ET
+  workflow_dispatch:
+    inputs:
+      sha: { required: false, type: string }
+      dry-run: { required: false, type: boolean, default: false }
+```
+
+With batching on, a push to `main` exits without posting. The Saturday run, or a manual run after a big merge, looks at merges since the last post and publishes one change, or skips if nothing is worth posting. Leave `batch-posts` unset to keep posting on every merge.
+
 **Preview without publishing:** run the workflow manually with `dry-run: true`.
 The pipeline drafts + screenshots but skips the X publish and history write; the
 draft and image are written to the run's job summary.
@@ -86,6 +103,7 @@ of parent order.
 | `include-commit-link` | no | `'false'` | Append the commit URL to the post. |
 | `skip-invisible-changes` | no | `'true'` | Skip posting for fixes, refactors, docs, chores, and other merges a visitor would not notice. `'false'` restores posting on every merge. |
 | `pick-best-draft` | no | `'true'` | After the editor pass, draft a couple of alternates and keep the best voice-compliant one. The free post-scorer is only a tiebreaker among drafts that already pass the writing rules. No license or extra secret required. |
+| `batch-posts` | no | `'false'` | Opt-in weekly batching. `'true'` stops per-merge posting. A `schedule` run or a manual `workflow_dispatch` then picks the single most marketable change since the last post, or skips. Existing caller workflows keep working until they set this and add a weekly schedule. |
 | `gemini-model` | no | `''` | Pin a model id; else the fallback chain is used. |
 | `deploy-gate-health-url` | no | `''` | Poll (push-only) until it reports the pushed SHA before screenshotting. |
 | `deploy-gate-sha-json-path` | no | `'.commit'` | jq path to the SHA in the health response. |

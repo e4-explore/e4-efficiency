@@ -7,7 +7,7 @@ All routes are under `/api/v1/`. All error responses are `{ "error": string, "co
 CORS allows the origins in `ALLOWED_ORIGINS`, plus HTTPS Cloudflare Pages preview hosts matching `*.post-scorer-web.pages.dev`.
 
 ## GET /api/v1/health
-`200 → { "ok": true, "version": "0.2.0", "llmConfigured": bool, "deferralConfigured": bool }`
+`200 → { "ok": true, "version": "0.3.0", "llmConfigured": bool, "deferralConfigured": bool }`
 
 `llmConfigured` is true when the Worker has a `GEMINI_API_KEY` binding. It does not prove the key works.
 `deferralConfigured` is true only when `ENQUEUE_TOKEN` and the four X posting secrets are present.
@@ -38,7 +38,7 @@ Response `200`:
   "fixesAvailable": 0,
   "tier": "free",
   "predictionSource": "hybrid",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "overLimit": false,
   "charCount": 77,
   "charLimit": 280,

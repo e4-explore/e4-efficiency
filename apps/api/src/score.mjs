@@ -46,7 +46,7 @@ export function operatorLlm(env) {
 const GRADE_SAMPLES = 3;
 // Bump when the grader (prompt/model/weights) changes materially, so stale
 // cache entries stop being served.
-const GRADE_CACHE_V = 2;
+const GRADE_CACHE_V = 3;
 const CHAR_LIMIT = 280;
 const GRADE_TTL = 60 * 60 * 24 * 30; // 30 days
 

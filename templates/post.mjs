@@ -48,6 +48,7 @@ import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { decide as decideSchedule } from './schedule.mjs';
+import { pickBatchCandidate } from './batch.mjs';
 
 // ---------------------------------------------------------------- constants
 
@@ -87,10 +88,10 @@ What a good post is:
 
 const POST_EXAMPLES = `
 Good posts (match this bar):
-- "Tab bar can float now, so the same nav works as a rounded card or full-bleed."
-- "Multi-leg picks sit in a betslip layout, so each leg is easier to follow down the card."
-- "Free scores now include a one-line note on the biggest weak spot."
-- "Create App is the setup button in Storybook. Starting a project from the catalog is one click."
+- "I made the tab bar float, so the same nav can sit as a rounded card or run edge to edge."
+- "Multi-leg picks now sit in a betslip, so I can follow each leg down the card."
+- "I added a one-line note to every free score, so the biggest weak spot is visible without upgrading."
+- "Create App is the setup button in my component library. Starting a project from the catalog is one click."
 
 Bad posts (do not write like this):
 - "We renamed the Storybook setup button to 'Create App' so it's easier to spin up a new project."
@@ -109,9 +110,11 @@ function buildVoice(includeCommitLink) {
   return `
 Voice rules (follow strictly):
 - One idea only: what changed and why someone looking at the product would care.
+- Write in first person, with the reason you built it. "I made the tab bar float, so the same nav can sit as a rounded card or run edge to edge."
 - Lead with the visible change or the user benefit. Plain words. Specific names over vague claims ("improved performance").
 - Write like a designer sharing work. Casual, direct, no release-note cadence.
 - Never open with a changelog verb: no "Added/Fixed/Updated/Renamed/Improved/Introduced X". Never "We renamed X so Y". Never "X now does Y to reflect Z".
+- Always name the exact screen recording or screenshot to attach. Prefer a short clip when the change is an interaction.
 - Assume the reader has never heard of this project. Give just enough that the post stands alone. Do not prefix with "In [Product],".
 - Only claim what actually shipped. If the commit message, PR, or diff does not support a detail, leave it out.
 - If the change is a fix, refactor, docs edit, chore, or anything a visitor would not notice, it should not be posted at all.
@@ -2114,6 +2117,8 @@ async function main() {
   // Skip merges a visitor would not notice (fixes, refactors, docs, chores).
   // On by default so existing callers pick it up with no workflow change.
   const SKIP_INVISIBLE = envBool('SKIP_INVISIBLE_CHANGES', config.skipInvisibleChanges ?? true);
+  // Opt-in. Existing callers keep posting on every merge until they turn this on.
+  const BATCH_POSTS = envBool('BATCH_POSTS', config.batchPosts ?? false);
   // After the editor pass, draft a couple of alternates and keep the best
   // voice-compliant one. Uses the free scorer when present; never needs a
   // license or a new secret. Set false to publish the editor draft as-is.
@@ -2201,9 +2206,61 @@ async function main() {
   // ---- 1. commit context ----
 
   const ghHeaders = { Authorization: `Bearer ${GITHUB_TOKEN}`, 'User-Agent': 'auto-post' };
+  const history = loadHistory(HISTORY_PATH);
+  let activeSha = GITHUB_SHA;
+  let activeBeforeSha = GITHUB_BEFORE_SHA;
+
+  const skipBatch = (reason) => {
+    console.log(`Skipping batch: ${reason}`);
+    const summary = process.env.GITHUB_STEP_SUMMARY;
+    if (summary) {
+      writeFileSync(
+        summary,
+        ['### Auto-post skipped', '', `**Reason:** ${reason}`, 'Nothing was published to X.', ''].join('\n'),
+        { flag: 'a' },
+      );
+    }
+  };
+
+  if (BATCH_POSTS && process.env.TRIGGER === 'push') {
+    skipBatch('batch mode is on, so this merge waits for the weekly pick');
+    return;
+  }
+  if (BATCH_POSTS && process.env.TRIGGER !== 'push') {
+    const last = [...history].reverse().find((h) => h && (h.posted_at || h.sha));
+    const listRes = await fetch(
+      `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits?sha=${GITHUB_SHA}&per_page=30`,
+      { headers: ghHeaders },
+    );
+    if (!listRes.ok) throw new Error(`GitHub commit list failed: ${listRes.status}`);
+    const listed = await listRes.json();
+    const candidates = [];
+    for (const item of Array.isArray(listed) ? listed : []) {
+      if (last?.sha && item.sha === last.sha) break;
+      const detailRes = await fetch(
+        `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${item.sha}`,
+        { headers: ghHeaders },
+      );
+      const detail = detailRes.ok ? await detailRes.json() : { files: [] };
+      candidates.push({
+        sha: item.sha,
+        message: item.commit?.message ?? '',
+        date: item.commit?.author?.date ?? '',
+        files: detail.files ?? [],
+      });
+    }
+    const decision = pickBatchCandidate(candidates, { lastPostedAt: last?.posted_at });
+    if (!decision.pick) {
+      skipBatch(decision.reason || 'nothing worth posting this week');
+      return;
+    }
+    activeSha = decision.pick.sha;
+    activeBeforeSha = last?.sha || '';
+    console.log(`Batch pick: ${decision.pick.sha} rank ${decision.pick.rank} — ${(decision.pick.message || '').split('\n')[0]}`);
+  }
 
   const commitRes = await fetch(
-    `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}`,
+    `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${activeSha}`,
     { headers: ghHeaders },
   );
   if (!commitRes.ok) throw new Error(`GitHub commit fetch failed: ${commitRes.status} ${await commitRes.text()}`);
@@ -2231,11 +2288,11 @@ async function main() {
   // single-commit diff above when unavailable (e.g. workflow_dispatch
   // backfill has no "before").
   let pushCommits = [];
-  const validBeforeSha = GITHUB_BEFORE_SHA && !/^0+$/.test(GITHUB_BEFORE_SHA);
+  const validBeforeSha = activeBeforeSha && !/^0+$/.test(activeBeforeSha);
   if (validBeforeSha) {
     try {
       const cmpRes = await fetch(
-        `https://api.github.com/repos/${GITHUB_REPOSITORY}/compare/${GITHUB_BEFORE_SHA}...${GITHUB_SHA}`,
+        `https://api.github.com/repos/${GITHUB_REPOSITORY}/compare/${activeBeforeSha}...${activeSha}`,
         { headers: ghHeaders },
       );
       if (cmpRes.ok) {
@@ -2263,7 +2320,7 @@ async function main() {
   let pr = null;
   try {
     const prRes = await fetch(
-      `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls`,
+      `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${activeSha}/pulls`,
       { headers: ghHeaders },
     );
     if (prRes.ok) {
@@ -2280,7 +2337,7 @@ async function main() {
   let recentSubjects = [];
   try {
     const listRes = await fetch(
-      `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits?sha=${GITHUB_SHA}&per_page=11`,
+      `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits?sha=${activeSha}&per_page=11`,
       { headers: ghHeaders },
     );
     if (listRes.ok) {
@@ -2303,8 +2360,6 @@ async function main() {
   const recentBlock = recentSubjects.length
     ? `\nRECENT COMMITS, oldest first (the arc of work — mine these for why this change matters):\n${recentSubjects.map((s) => `- ${s}`).join('\n')}\n`
     : '';
-
-  const history = loadHistory(HISTORY_PATH);
 
   // Stable "what this project is" blurb so every post orients a first-time
   // reader (owner-authored, else auto-derived from repo/README). Best-effort:
@@ -2415,7 +2470,8 @@ Return ONLY a JSON object matching this exact schema (no prose):
 {
   "changes": [
     {
-      "clause": string,           // this ONE change's post text, following the voice rules and examples above
+      "clause": string,           // this ONE change's post text, first person, following the voice rules and examples above
+      "attach": string,           // the exact screen recording or screenshot to attach, e.g. "clip of the tab bar switching between floating and full-bleed"
       "files": string[]${wantRoutes ? ',' : ''}  // subset of "Files changed" that this specific change corresponds to
 ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most likely to visually showcase THIS change,
                                      // ordered best-guess first. Use "/" if unsure.
@@ -2459,6 +2515,9 @@ ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most lik
   if (!changes.length) throw new Error('Gemini returned no usable changes.');
 
   let postText = changes.map((c) => c.clause).join('\n');
+  const attachNote = changes.map((c) => c.attach).filter(Boolean).join(' | ')
+    || 'Attach a short screen recording of the change, or a screenshot if a still shows it.';
+  console.log(`Attach: ${attachNote}`);
 
   // ---- 3. images (one per change, up to MAX_BUNDLE_IMAGES) ----
 
@@ -2777,7 +2836,7 @@ Return ONLY JSON: { "post_text": string }`,
     const TWEET_LIMIT = 280;
     let finalText;
     if (includeCommitLink) {
-      const commitUrl = `${GITHUB_SERVER_URL || 'https://github.com'}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}`;
+      const commitUrl = `${GITHUB_SERVER_URL || 'https://github.com'}/${GITHUB_REPOSITORY}/commit/${activeSha}`;
       const withLink = `${postText} ${commitUrl}`;
       finalText = withLink.length <= TWEET_LIMIT ? withLink : clipPostText(postText, TWEET_LIMIT);
     } else {
@@ -2878,7 +2937,7 @@ Return ONLY JSON: { "post_text": string }`,
             text: finalText,
             media_ids: mediaIds,
             run_at: decision.runAt,
-            sha: GITHUB_SHA,
+            sha: activeSha,
             repo: process.env.GITHUB_REPOSITORY,
           }),
         });
@@ -2895,7 +2954,7 @@ Return ONLY JSON: { "post_text": string }`,
         // `deferred: true` and re-fetch post time later.
         mkdirSync(dirname(HISTORY_PATH), { recursive: true });
         appendFileSync(HISTORY_PATH, JSON.stringify({
-          sha: GITHUB_SHA,
+          sha: activeSha,
           tweet_id: null,
           queue_id: id,
           deferred: true,
@@ -2939,7 +2998,7 @@ Return ONLY JSON: { "post_text": string }`,
       // everything via inputs and have no .github/auto-post/ directory yet.
       mkdirSync(dirname(HISTORY_PATH), { recursive: true });
       appendFileSync(HISTORY_PATH, JSON.stringify({
-        sha: GITHUB_SHA,
+        sha: activeSha,
         tweet_id: tweet.data.id,
         text: finalText,
         images: imageNotes,

@@ -86,7 +86,9 @@ export function extractFeatures(input) {
 
     invitesReply: invitesReply(trimmed),
     hasEmDash: /[—–]/.test(trimmed),
-    specificStatement: trimmed.length >= 40 && !invitesReply(trimmed) && countMatches(trimmed, HASHTAG_RE) === 0 && countMatches(trimmed, EMOJI_RE) === 0 && !/[—–]/.test(trimmed),
+    changelog: /\b(renamed|updated|refactored|we've improved|we improved|bumped)\b/i.test(trimmed),
+    newCapability: /\b(now|can|snap|drag|resize|made|built|launch)\b/i.test(trimmed) && !/\b(renamed|updated|refactored)\b/i.test(trimmed),
+    specificStatement: trimmed.length >= 12 && !invitesReply(trimmed) && countMatches(trimmed, HASHTAG_RE) === 0 && !/[—–]/.test(trimmed),
     // A leading number or an obvious list opener reads as scannable/thread-y.
     looksLikeList: /(^|\n)\s*(\d+[.)]|[-•])\s/.test(trimmed) || /\b\d+\s+(ways|things|reasons|lessons|tips)\b/i.test(trimmed),
 
