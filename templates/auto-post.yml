@@ -31,6 +31,7 @@ on:
 permissions:
   contents: write # read the repo + commit history.jsonl back
   pull-requests: read # PR title/body give the post its "why" (best-effort)
+  issues: write # draft mode creates x-draft issues with a tap-to-post link
 
 concurrency:
   group: auto-post
@@ -61,7 +62,24 @@ jobs:
           X_API_SECRET: ${{ secrets.X_API_SECRET }}
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+          POST_MODE: ${{ vars.POST_MODE }}
+          BATCH_POSTS: ${{ vars.BATCH_POSTS }}
         run: |
+          mode="$(printf '%s' "$POST_MODE" | tr '[:upper:]' '[:lower:]')"
+          draft=false
+          if [ "$mode" = "draft" ]; then
+            draft=true
+          elif [ "$mode" != "auto" ] && [ "$BATCH_POSTS" = "true" ]; then
+            draft=true
+          fi
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+          if [ "$draft" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            if [ -z "$GEMINI_API_KEY" ]; then
+              echo "Draft mode: GEMINI_API_KEY is missing, so the issue will use a simple template draft." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
           missing=""
           for name in GEMINI_API_KEY X_API_KEY X_API_SECRET X_ACCESS_TOKEN X_ACCESS_TOKEN_SECRET; do
             [ -n "${!name}" ] || missing="$missing $name"
@@ -85,18 +103,18 @@ jobs:
           node-version: '20'
 
       - name: Install npm deps
-        if: steps.preflight.outputs.ready == 'true'
+        if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.draft != 'true'
         working-directory: .github/auto-post
         run: npm install --no-audit --no-fund
 
       - name: Install Chromium for Playwright
-        if: steps.preflight.outputs.ready == 'true'
+        if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.draft != 'true'
         working-directory: .github/auto-post
         run: npx playwright install --with-deps chromium
 
       - name: Resolve repo homepage URL
         id: meta
-        if: steps.preflight.outputs.ready == 'true'
+        if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.draft != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -178,6 +196,10 @@ jobs:
           SKIP_INVISIBLE_CHANGES: ${{ vars.SKIP_INVISIBLE_CHANGES }}
           # Opt-in weekly batching. Leave unset to keep posting on every merge.
           BATCH_POSTS: ${{ vars.BATCH_POSTS }}
+          # draft = GitHub issue + tap-to-post link, no X API. auto = publish
+          # through the X API. Leave unset: per-merge stays auto; batched runs
+          # default to draft. Set POST_MODE=auto to keep weekly X API posting.
+          POST_MODE: ${{ vars.POST_MODE }}
           # Draft a couple of alternates and keep the best voice-compliant one.
           # On by default; set PICK_BEST_DRAFT=false to publish the editor draft as-is.
           PICK_BEST_DRAFT: ${{ vars.PICK_BEST_DRAFT }}

@@ -1,24 +1,33 @@
 name: 'Project update auto-poster'
-description: 'Generate and publish an in-voice X post about a merge, with a screenshot of the change.'
+description: 'Generate an in-voice X post about a merge. Auto mode publishes through the X API; draft mode opens a tap-to-post GitHub issue.'
 
 # Composite actions cannot read the `secrets` context, so every secret is
 # passed in as an input by the caller (e.g. `${{ secrets.GEMINI_API_KEY }}`).
 inputs:
   gemini-api-key:
-    description: 'Google Gemini API key (free tier is fine).'
-    required: true
+    description: 'Google Gemini API key (free tier is fine). Required for auto mode. Optional in draft mode: when missing, the issue uses a simple template draft.'
+    required: false
+    default: ''
   x-api-key:
-    description: 'X (Twitter) OAuth 1.0a consumer API key.'
-    required: true
+    description: 'X (Twitter) OAuth 1.0a consumer API key. Required for auto mode. Unused in draft mode.'
+    required: false
+    default: ''
   x-api-secret:
-    description: 'X consumer API secret.'
-    required: true
+    description: 'X consumer API secret. Required for auto mode. Unused in draft mode.'
+    required: false
+    default: ''
   x-access-token:
-    description: 'X access token (Read+Write).'
-    required: true
+    description: 'X access token (Read+Write). Required for auto mode. Unused in draft mode.'
+    required: false
+    default: ''
   x-access-token-secret:
-    description: 'X access token secret.'
-    required: true
+    description: 'X access token secret. Required for auto mode. Unused in draft mode.'
+    required: false
+    default: ''
+  mode:
+    description: 'Post mode. "draft" writes a GitHub issue with a tap-to-post link and never calls the X API. "auto" publishes through the X API. Leave empty to keep per-merge auto-posting, or to default batched runs to draft.'
+    required: false
+    default: ''
   homepage-url:
     description: 'Deployed site to screenshot. Required unless the consumer uses cover.png or a config.json preview build.'
     required: false
@@ -60,7 +69,7 @@ inputs:
     required: false
     default: 'true'
   batch-posts:
-    description: 'When "true", do not post on every merge. A weekly schedule or a manual run looks at merges since the last post and publishes the single most marketable change, or skips. Default "false" keeps the current per-merge behavior so existing caller workflows do not change.'
+    description: 'When "true", do not post on every merge. A weekly schedule or a manual run looks at merges since the last pick and keeps the single most marketable change, or skips. Default "false" keeps the current per-merge behavior so existing caller workflows do not change. Batched runs default to draft mode unless mode is set to "auto".'
     required: false
     default: 'false'
   pick-best-draft:
@@ -108,7 +117,7 @@ inputs:
     required: false
     default: '${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com'
   github-token:
-    description: 'Token used to read commit context and push the history commit.'
+    description: 'Token used to read commit context, push the history commit, and (in draft mode) create x-draft issues. The default GITHUB_TOKEN is enough when the caller grants issues: write.'
     required: false
     default: '${{ github.token }}'
   sha:
@@ -147,7 +156,24 @@ runs:
         X_API_SECRET: ${{ inputs.x-api-secret }}
         X_ACCESS_TOKEN: ${{ inputs.x-access-token }}
         X_ACCESS_TOKEN_SECRET: ${{ inputs.x-access-token-secret }}
+        POST_MODE: ${{ inputs.mode }}
+        BATCH_POSTS: ${{ inputs.batch-posts }}
       run: |
+        mode="$(printf '%s' "$POST_MODE" | tr '[:upper:]' '[:lower:]')"
+        draft=false
+        if [ "$mode" = "draft" ]; then
+          draft=true
+        elif [ "$mode" != "auto" ] && [ "$BATCH_POSTS" = "true" ]; then
+          draft=true
+        fi
+        echo "draft=$draft" >> "$GITHUB_OUTPUT"
+        if [ "$draft" = "true" ]; then
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "Draft mode: GEMINI_API_KEY is missing, so the issue will use a simple template draft." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 0
+        fi
         missing=""
         for name in GEMINI_API_KEY X_API_KEY X_API_SECRET X_ACCESS_TOKEN X_ACCESS_TOKEN_SECRET; do
           [ -n "${!name}" ] || missing="$missing $name"
@@ -171,13 +197,13 @@ runs:
         node-version: '20'
 
     - name: Install action deps
-      if: steps.preflight.outputs.ready == 'true'
+      if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.draft != 'true'
       shell: bash
       working-directory: ${{ github.action_path }}
       run: npm install --no-audit --no-fund
 
     - name: Install Chromium for Playwright
-      if: steps.preflight.outputs.ready == 'true'
+      if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.draft != 'true'
       shell: bash
       working-directory: ${{ github.action_path }}
       run: npx playwright install --with-deps chromium
@@ -225,6 +251,7 @@ runs:
         GITHUB_SERVER_URL: ${{ github.server_url }}
         TRIGGER: ${{ github.event_name }}
         DRY_RUN: ${{ inputs.dry-run }}
+        POST_MODE: ${{ inputs.mode }}
         HOMEPAGE_URL: ${{ inputs.homepage-url }}
         ROUTES: ${{ inputs.routes }}
         PROJECT_CONTEXT: ${{ inputs.project-context }}
@@ -264,9 +291,9 @@ runs:
         retention-days: 7
 
     - name: Persist post history
-      # Skip in dry-run: post.mjs writes no history.jsonl (nothing was posted),
-      # so there's nothing to commit — and the data dir may not even exist in
-      # referenced mode, which would make `git add` fail.
+      # Skip in dry-run: post.mjs writes no history.jsonl (nothing was posted
+      # or drafted), so there's nothing to commit — and the data dir may not
+      # even exist in referenced mode, which would make `git add` fail.
       if: success() && steps.preflight.outputs.ready == 'true' && inputs.dry-run != 'true'
       shell: bash
       working-directory: ${{ github.workspace }}

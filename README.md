@@ -101,6 +101,52 @@ jobs:
 
 Full input list: [`actions/auto-post/README.md`](actions/auto-post/README.md).
 
+### Draft mode (tap to post, no X API)
+
+X charges per post, so draft mode never calls the X API. On Saturday, or on a
+manual run, the action picks the single most marketable change since the last
+pick, writes the post, and opens a GitHub issue labeled `x-draft` with a
+tap-to-post link. A push trigger is not needed: batching looks at merges since
+the last pick. Gemini is optional; without `GEMINI_API_KEY` the issue uses a
+simple template and says so.
+
+```yaml
+# .github/workflows/auto-post.yml
+name: Draft weekly X post
+on:
+  schedule:
+    - cron: '0 14 * * 6'
+  workflow_dispatch:
+    inputs:
+      dry-run: { required: false, type: boolean, default: false }
+permissions:
+  contents: write
+  pull-requests: read
+  issues: write
+concurrency:
+  group: auto-post
+  cancel-in-progress: false
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: e4-explore/e4-efficiency/actions/auto-post@v1
+        with:
+          mode: draft
+          batch-posts: 'true'
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
+          homepage-url: https://your-app.example.com
+          routes: '["/", "/features"]'
+          dry-run: ${{ github.event.inputs.dry-run }}
+```
+
+`issues: write` lets the default `GITHUB_TOKEN` create the issue. Existing
+per-merge callers keep working until they switch. To keep weekly X API posting,
+set `batch-posts: 'true'` and `mode: auto`.
+
 **Always pass `before-sha: ${{ github.event.before }}`.** GitHub's single-commit
 diff for a merge commit is always computed against its *first* parent, so only
 content unique to the *second* parent shows up. A `git pull`-created merge
@@ -156,6 +202,8 @@ changes a visitor would not notice are skipped by default.
 - ✅ Backfill mode: manually run against any specific commit SHA
 - ✅ Auto-posts (no review step)
 - ✅ Direct X API via OAuth 1.0a (supports media upload)
+- ✅ Draft mode: weekly pick opens a GitHub issue with a tap-to-post link and never calls the X API
+- ✅ Weekly batching: one marketable change per Saturday run, or skip
 - ✅ Gemini free tier with a model-fallback chain (survives retired model ids)
 - ✅ Three image sources (first match wins): static `cover.png` → local
   preview build of the pushed code → deployed homepage URL
@@ -199,8 +247,7 @@ changes a visitor would not notice are skipped by default.
 These are real features, just out of scope for v1. Don't add inline — open
 an issue first.
 
-- Approval / draft queue
-- Commit batching ("merge 3 small fixes into one weekly post")
+- Approval queue after a draft issue is opened
 - Batch backfill (post a range of commits in one run)
 - Engagement-based learning (likes/impressions feeding back into the prompt —
   requires X analytics beyond the free API tier)
@@ -234,5 +281,5 @@ run the workflow by hand from the Actions tab via **workflow_dispatch**.)
   post per merge is comfortably within that.
 - GitHub Actions: free tier covers 2000 minutes/month on public repos
   (unlimited), and each post-run takes ~1 minute.
-- X API: free tier allows 500 posts/month per app, more than enough for
-  per-merge posting on a single repo.
+- X API: auto mode still publishes through the API. Draft mode does not call
+  the X API at all; you tap the issue link and post from the X app.
