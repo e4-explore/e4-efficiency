@@ -34,3 +34,9 @@ test('media flags carry through from object input', () => {
 test('emoji counting', () => {
   assert.equal(extractFeatures('ship it 🚀🔥').emoji, 2);
 });
+
+test('flags em dashes and specific statements', () => {
+  assert.equal(extractFeatures('Tab bar can float now — same nav, two layouts.').hasEmDash, true);
+  assert.equal(extractFeatures('Tab bar can float now, so the same nav works as a rounded card.').specificStatement, true);
+  assert.equal(extractFeatures('Tab bar can float now. Which layout do you use?').specificStatement, false);
+});

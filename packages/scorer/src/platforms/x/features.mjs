@@ -85,6 +85,8 @@ export function extractFeatures(input) {
     exclamations: countMatches(trimmed, /!/g),
 
     invitesReply: invitesReply(trimmed),
+    hasEmDash: /[—–]/.test(trimmed),
+    specificStatement: trimmed.length >= 40 && !invitesReply(trimmed) && countMatches(trimmed, HASHTAG_RE) === 0 && countMatches(trimmed, EMOJI_RE) === 0 && !/[—–]/.test(trimmed),
     // A leading number or an obvious list opener reads as scannable/thread-y.
     looksLikeList: /(^|\n)\s*(\d+[.)]|[-•])\s/.test(trimmed) || /\b\d+\s+(ways|things|reasons|lessons|tips)\b/i.test(trimmed),
 

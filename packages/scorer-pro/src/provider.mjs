@@ -50,7 +50,7 @@ export function fromOpenAICompatible(create, { model = 'grok-2-latest', maxToken
 // against :generateContent (not the models.list catalog, which lists ids that
 // 404 for newer accounts). The adapter skips any that 404, so a stale entry
 // degrades instead of breaking — but keep this list current.
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-3.5-flash'];
+const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'];
 
 // Build a Gemini adapter from a raw API key. Used by the Pro CLI (Node) and the
 // API Worker (workerd) alike — both have global `fetch`, so this stays runtime
@@ -79,13 +79,21 @@ export function fromGeminiKey(key, { model } = {}) {
           }),
         },
       );
-      if (!res.ok) { lastErr = `${res.status} ${await res.text()}`; continue; }
+      if (!res.ok) { lastErr = `${m} ${res.status} ${sanitizeGeminiError(await res.text())}`; continue; }
       const body = await res.json();
       const text = body?.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join('');
       if (text) return JSON.parse(extractFirstJsonObject(text));
+      lastErr = `${m} empty model reply`;
     }
     throw new Error(`Gemini call failed: ${lastErr}`);
   };
+}
+
+export function sanitizeGeminiError(text) {
+  return String(text || '')
+    .replace(/key=[^&\s"']+/gi, 'key=REDACTED')
+    .replace(/AIza[0-9A-Za-z_-]+/g, 'REDACTED')
+    .slice(0, 240);
 }
 
 // Tolerant JSON extraction: pull the first balanced {...} out of a reply that

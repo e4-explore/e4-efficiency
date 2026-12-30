@@ -53,15 +53,20 @@ export function featurePriors(f) {
   let blockAuthor = 0.00004;
   let notDwelled = 0.3; // shown-and-scrolled-past (weight -0.02); high for thin posts
 
-  // A post that invites genuine conversation lifts the reply family AND the
-  // shareable-forward actions (people quote/DM/copy-link a post worth arguing
-  // with or worth sending to a friend). These are the highest-leverage moves.
+  // A plain, specific statement is the target. Reply-bait questions used to
+  // lift the reply family; they now lower share/copy-link odds instead.
+  if (f.specificStatement) {
+    like += 0.02;
+    shareViaCopyLink += 0.0012;
+    shareViaDm += 0.0008;
+    followAuthor += 0.0006;
+    notDwelled -= 0.08;
+  }
   if (f.invitesReply) {
-    reply += 0.006;
-    quote += 0.0015;
-    bidiFollowReplyBoost += 0.001;
-    shareViaDm += 0.001;
-    shareViaCopyLink += 0.0006;
+    like = Math.max(0, like - 0.008);
+    shareViaCopyLink = Math.max(0, shareViaCopyLink - 0.0005);
+    notDwelled += 0.06;
+    notInterested += 0.00015;
   }
   // Media raises the click/expand/watch actions and gives people something to
   // dwell on (fewer scroll-pasts).
@@ -162,6 +167,10 @@ export function reachMultiplier(f) {
     m *= pen;
     levers.push({ lever: 'hashtags', delta: pen - 1, subscore: 'reach', count: extraHashtags });
   }
+  if (f.hasEmDash) {
+    m *= REACH.emDashPenalty;
+    levers.push({ lever: 'em-dash', delta: REACH.emDashPenalty - 1, subscore: 'reach' });
+  }
   const extraMentions = Math.max(0, f.mentions - REACH.mentionFreeAllowance);
   if (extraMentions > 0) {
     const pen = REACH.mentionPenaltyPer ** extraMentions;
@@ -177,8 +186,8 @@ export function reachMultiplier(f) {
     levers.push({ lever: 'punctuation', delta: REACH.shoutPenalty - 1, subscore: 'reach' });
   }
   if (f.emoji > REACH.emojiSpamThreshold) {
-    m *= REACH.emojiSpamPenalty;
-    levers.push({ lever: 'emoji', delta: REACH.emojiSpamPenalty - 1, subscore: 'reach' });
+    m *= REACH.emojiSpamPenalty ** f.emoji;
+    levers.push({ lever: 'emoji', delta: (REACH.emojiSpamPenalty ** f.emoji) - 1, subscore: 'reach', count: f.emoji });
   }
 
   m = Math.max(REACH.floor, m);
@@ -239,7 +248,7 @@ export function scorePost(features, probs, notes = {}) {
   // (dominated by the −234 report / −58.8 mute weights) eats into a reference EV.
   const safety = clamp(round(100 - (down / REFERENCE_EV) * 100), 0, 100);
   const reachScore = clamp(round((reach.multiplier / REACH.videoBoost) * 100), 0, 100);
-  const hook = clamp(round(notes.hookStrength != null ? notes.hookStrength * 100 : (f.firstLine.length >= 20 ? 60 : 45)), 0, 100);
+  const hook = clamp(round(notes.hookStrength != null ? notes.hookStrength * 100 : (f.specificStatement ? 78 : f.firstLine.length >= 20 ? 60 : 45)), 0, 100);
   const clarity = clamp(round(notes.clarity != null ? notes.clarity * 100 : (len.factor * 100)), 0, 100);
 
   // Named issues (the free-tier diagnosis) — lever id, which subscore it hurts,
@@ -252,8 +261,8 @@ export function scorePost(features, probs, notes = {}) {
     const impact = 1 - len.factor;
     issues.push({ lever: len.lever, subscore: 'clarity', impact, severity: severityOf(impact), ...(len.overBy ? { overBy: len.overBy } : {}) });
   }
-  if (!f.invitesReply) {
-    issues.push({ lever: 'reply-bait', subscore: 'engagement', impact: 0.2, severity: 'high' });
+  if (f.invitesReply) {
+    issues.push({ lever: 'reply-bait', subscore: 'engagement', impact: 0.12, severity: 'medium' });
   }
   issues.sort((a, b) => b.impact - a.impact);
 

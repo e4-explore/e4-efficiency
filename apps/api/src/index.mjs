@@ -20,7 +20,12 @@ export default {
     }
 
     if (pathname === '/api/v1/health' && request.method === 'GET') {
-      return json({ ok: true, version: VERSION }, { origin, env });
+      return json({
+        ok: true,
+        version: VERSION,
+        llmConfigured: Boolean(env?.GEMINI_API_KEY),
+        deferralConfigured: Boolean(env?.ENQUEUE_TOKEN && env?.X_API_KEY && env?.X_API_SECRET && env?.X_ACCESS_TOKEN && env?.X_ACCESS_TOKEN_SECRET),
+      }, { origin, env });
     }
 
     if (pathname === '/api/v1/score') {

@@ -317,14 +317,13 @@ export function classifyChangeVisibility({ message = '', files = [], prTitle = '
 }
 
 // Rank a draft for auto-posting. Voice rules win: a draft that fails lint is
-// never chosen over a clean one, even if the engagement scorer likes it more.
-// The scorer's "reply-bait" issue is ignored here because it rewards questions,
-// which this poster does not want.
+// never chosen over a clean one, even if the scorer likes it more.
+// After the scorer stopped rewarding bait questions, every named issue counts.
 export function rankDraft(text, evaluation = null) {
   const cleaned = stripAiTells(String(text || '').trim());
   const lint = lintVoice(cleaned);
   const issues = Array.isArray(evaluation?.issues)
-    ? evaluation.issues.filter((i) => i && i.lever !== 'reply-bait')
+    ? evaluation.issues.filter((i) => i && i.lever)
     : [];
   return {
     text: cleaned,

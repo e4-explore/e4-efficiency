@@ -33,6 +33,22 @@ function envWithQueue(overrides = {}) {
   };
 }
 
+test('POST /api/v1/pending returns 501 when deferral secrets are missing', async () => {
+  const env = envWithQueue({ ENQUEUE_TOKEN: '' });
+  const res = await worker.fetch(
+    req('/api/v1/pending', {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token' },
+      body: { text: 'hi', run_at: new Date(Date.now() + 3600_000).toISOString() },
+    }),
+    env,
+  );
+  assert.equal(res.status, 501);
+  const j = await res.json();
+  assert.equal(j.code, 'NOT_CONFIGURED');
+  assert.match(j.error, /Deferral is off/);
+});
+
 test('POST /api/v1/pending rejects missing bearer', async () => {
   const env = envWithQueue();
   const res = await worker.fetch(
