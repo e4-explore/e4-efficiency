@@ -36,6 +36,15 @@ test('classifyChangeVisibility skips docs and internal fixes with no UI files', 
     message: 'feat: floating tab bar',
     files: [{ filename: 'src/components/TabBar.tsx' }],
   }).skip, false);
+  assert.equal(classifyChangeVisibility({
+    message: 'feat: floating tab bar [skip post]',
+    files: [{ filename: 'src/components/TabBar.tsx' }],
+  }).skip, true);
+  assert.equal(classifyChangeVisibility({
+    message: 'feat: floating tab bar [skip post]',
+    files: [{ filename: 'src/components/TabBar.tsx' }],
+    honorSkipPost: false,
+  }).skip, false);
 });
 
 test('pickBestDraft prefers a clean statement over a higher-scoring question', () => {

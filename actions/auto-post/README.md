@@ -52,27 +52,66 @@ jobs:
 
 **Suppress a single commit's post** with `[skip post]` in its message — handy
 for the commit that installs this workflow, so it doesn't post about itself.
+Draft mode ignores `[skip post]`, because drafting is free and every draft is reviewed. Auto-post mode still honors it.
 
-**Turn on weekly batching:** set `batch-posts: 'true'` on the action, and add a Saturday schedule plus a manual dispatch to the caller workflow:
+**Turn on weekly batching:** set `batch-posts: 'true'` on the action, and add a Saturday schedule plus a manual dispatch to the caller workflow. Batched runs default to **draft mode** (a GitHub issue with a tap-to-post link). Set `mode: auto` if you still want the Saturday run to publish through the X API.
 
 ```yaml
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['.github/auto-post/history.jsonl']
   schedule:
-    - cron: '0 14 * * 6' # Saturday morning ET
+    - cron: '0 14 * * 6' # Saturday 14:00 UTC
   workflow_dispatch:
     inputs:
-      sha: { required: false, type: string }
       dry-run: { required: false, type: boolean, default: false }
 ```
 
-With batching on, a push to `main` exits without posting. The Saturday run, or a manual run after a big merge, looks at merges since the last post and publishes one change, or skips if nothing is worth posting. Leave `batch-posts` unset to keep posting on every merge.
+A push trigger is not needed for batched or draft runs. The Saturday job, or a manual run, looks at merges since the last pick. If a push trigger is left in place, those merges wait and do not post.
+
+Leave `batch-posts` unset and `mode` unset to keep posting on every merge through the X API.
+
+### Draft mode (tap to post, no X API)
+
+Draft mode never calls the X API, including reads, and does not need X secrets. It skips screenshots, recordings, and media upload. The Saturday or manual run looks at every merge since the last pick (paginated, capped at 200), ranks them, writes the post, and opens a GitHub issue labeled `x-draft` with the post text, character count, a tap-to-post link, what to attach, and which merge or PR it is about. When `GEMINI_API_KEY` is set, Gemini ranks the candidates from each PR title, body, and file list, then writes the post. If that secret is missing, a fallback ranker and a simple template draft are used, and the issue says so. Draft mode ignores `[skip post]`. Auto-post mode still skips those commits.
+
+Copy-paste caller workflow:
+
+```yaml
+name: Draft weekly X post
+on:
+  schedule:
+    - cron: '0 14 * * 6'
+  workflow_dispatch:
+    inputs:
+      dry-run: { required: false, type: boolean, default: false }
+permissions:
+  contents: write
+  pull-requests: read
+  issues: write
+concurrency:
+  group: auto-post
+  cancel-in-progress: false
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: e4-explore/e4-efficiency/actions/auto-post@v1
+        with:
+          mode: draft
+          batch-posts: 'true'
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
+          homepage-url: https://your-app.example.com
+          routes: '["/", "/features"]'
+          dry-run: ${{ github.event.inputs.dry-run }}
+```
+
+`issues: write` lets the default `GITHUB_TOKEN` create the `x-draft` issue. `contents: write` is still needed so the action can commit `history.jsonl` after a pick. Already-drafted SHAs are skipped by reading that history and previous `x-draft` issues.
 
 **Preview without publishing:** run the workflow manually with `dry-run: true`.
-The pipeline drafts + screenshots but skips the X publish and history write; the
-draft and image are written to the run's job summary.
+In auto mode the pipeline drafts + screenshots but skips the X publish and history write; the
+draft and image are written to the run's job summary. In draft mode it writes the issue body to the job summary and does not open an issue.
 
 **Always pass `before-sha: ${{ github.event.before }}`.** GitHub's single-commit
 diff for a merge commit is always computed against its *first* parent, so only
@@ -89,9 +128,10 @@ of parent order.
 
 | Input | Required | Default | Notes |
 |-------|----------|---------|-------|
-| `gemini-api-key` | yes | — | Free tier is fine. |
-| `x-api-key` / `x-api-secret` | yes | — | OAuth 1.0a consumer keys. |
-| `x-access-token` / `x-access-token-secret` | yes | — | Read+Write. |
+| `gemini-api-key` | auto mode | — | Free tier is fine. Optional in draft mode; missing key falls back to a template draft. |
+| `x-api-key` / `x-api-secret` | auto mode | — | OAuth 1.0a consumer keys. Unused in draft mode. |
+| `x-access-token` / `x-access-token-secret` | auto mode | — | Read+Write. Unused in draft mode. |
+| `mode` | no | `''` | `'draft'` opens a tap-to-post GitHub issue and never calls the X API. `'auto'` publishes through the X API. Empty keeps per-merge auto-posting; batched runs default to draft. |
 | `homepage-url` | no | `''` | Deployed site to screenshot. Required unless the consumer commits `cover.png` or a `config.json` preview. |
 | `routes` | no | `''` | JSON array of route paths to hint the screenshotter. |
 | `project-context` | no | `''` | One or two sentences on what this project is, so posts orient a first-time reader instead of reading vague. When unset, it's auto-derived from the repo description + README intro. Grounds the copy; never pasted verbatim into a post. |
@@ -103,14 +143,14 @@ of parent order.
 | `include-commit-link` | no | `'false'` | Append the commit URL to the post. |
 | `skip-invisible-changes` | no | `'true'` | Skip posting for fixes, refactors, docs, chores, and other merges a visitor would not notice. `'false'` restores posting on every merge. |
 | `pick-best-draft` | no | `'true'` | After the editor pass, draft a couple of alternates and keep the best voice-compliant one. The free post-scorer is only a tiebreaker among drafts that already pass the writing rules. No license or extra secret required. |
-| `batch-posts` | no | `'false'` | Opt-in weekly batching. `'true'` stops per-merge posting. A `schedule` run or a manual `workflow_dispatch` then picks the single most marketable change since the last post, or skips. Existing caller workflows keep working until they set this and add a weekly schedule. |
+| `batch-posts` | no | `'false'` | Opt-in weekly batching. `'true'` stops per-merge posting. A `schedule` run or a manual `workflow_dispatch` then picks the single most marketable change since the last pick, or skips. Batched runs default to draft mode unless `mode: auto`. |
 | `gemini-model` | no | `''` | Pin a model id; else the fallback chain is used. |
 | `deploy-gate-health-url` | no | `''` | Poll (push-only) until it reports the pushed SHA before screenshotting. |
 | `deploy-gate-sha-json-path` | no | `'.commit'` | jq path to the SHA in the health response. |
 | `deploy-gate-timeout-seconds` | no | `'720'` | Deploy-gate timeout. |
 | `history-commit-name` | no | `${{ github.actor }}` | git identity for the history commit. |
 | `history-commit-email` | no | `${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com` | Maps to a real, trusted deployer (matters for Vercel). |
-| `github-token` | no | `${{ github.token }}` | Reads commit context, pushes history. |
+| `github-token` | no | `${{ github.token }}` | Reads commit context, pushes history, and in draft mode creates `x-draft` issues. Caller needs `issues: write` for draft mode. |
 | `sha` | no | `''` | Backfill a specific commit. Empty on push = the pushed commit. |
 | `before-sha` | no | `''` | Branch tip before this push (`${{ github.event.before }}`). Diffs `before...after` for the true net change instead of the single pushed commit's diff — fixes merge commits. Empty falls back to the single-commit diff. |
 | `dry-run` | no | `'false'` | Draft + screenshot only; skip the X publish and history write. Output goes to the job summary. |

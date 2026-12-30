@@ -48,7 +48,19 @@ import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { decide as decideSchedule } from './schedule.mjs';
-import { pickBatchCandidate } from './batch.mjs';
+import { applyLlmRanks, buildRankPrompt, pickBatchCandidate } from './batch.mjs';
+import {
+  buildDraftIssueBody,
+  createDraftIssue,
+  draftedShasFromHistory,
+  draftedShasFromIssues,
+  draftIssueTitle,
+  latestPick,
+  listDraftIssues,
+  resolvePostMode,
+  templateAttachNote,
+  templateDraftPost,
+} from './draft.mjs';
 
 // ---------------------------------------------------------------- constants
 
@@ -297,14 +309,14 @@ export function looksLikeUiPath(filename) {
 // means the caller can skip without asking Gemini. A UI file in the diff keeps
 // this from skipping a real product change just because the commit title says
 // "fix".
-export function classifyChangeVisibility({ message = '', files = [], prTitle = '' } = {}) {
+export function classifyChangeVisibility({ message = '', files = [], prTitle = '', honorSkipPost = true } = {}) {
   const subject = String(message || '').split('\n')[0].trim();
   const title = String(prTitle || '').trim();
   const paths = (Array.isArray(files) ? files : []).map(filePath).filter(Boolean);
   const uiFiles = paths.filter(looksLikeUiPath);
   const allInvisible = paths.length > 0 && paths.every(isInvisiblePath);
 
-  if (/\[skip post\]/i.test(subject) || /\[skip post\]/i.test(title)) {
+  if (honorSkipPost && (/\[skip post\]/i.test(subject) || /\[skip post\]/i.test(title))) {
     return { skip: true, confident: true, reason: 'commit opted out with [skip post]' };
   }
   if (allInvisible) {
@@ -550,13 +562,17 @@ export async function gemini(parts, { maxOutputTokens = 8192, wait = sleep, budg
 // ---------------------------------------------------------------- runtime helpers
 
 function loadHistory(historyPath, limit = 10) {
+  const rows = loadHistoryAll(historyPath);
+  return Number.isFinite(limit) ? rows.slice(-limit) : rows;
+}
+
+function loadHistoryAll(historyPath) {
   if (!existsSync(historyPath)) return [];
   return readFileSync(historyPath, 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((line) => { try { return JSON.parse(line); } catch { return null; } })
-    .filter(Boolean)
-    .slice(-limit);
+    .filter(Boolean);
 }
 
 async function waitForServer(url, timeoutSeconds) {
@@ -2119,6 +2135,16 @@ async function main() {
   const SKIP_INVISIBLE = envBool('SKIP_INVISIBLE_CHANGES', config.skipInvisibleChanges ?? true);
   // Opt-in. Existing callers keep posting on every merge until they turn this on.
   const BATCH_POSTS = envBool('BATCH_POSTS', config.batchPosts ?? false);
+  // draft = GitHub issue + tap-to-post link, no X API. auto = publish via X API.
+  // Batched runs default to draft unless mode is explicitly "auto".
+  const POST_MODE = resolvePostMode({
+    batchPosts: BATCH_POSTS,
+    mode: process.env.POST_MODE || '',
+    configMode: config.postMode || config.mode || '',
+  });
+  const DRAFT_MODE = POST_MODE === 'draft';
+  const USE_BATCH = BATCH_POSTS || DRAFT_MODE;
+  const HAS_GEMINI = Boolean(GEMINI_API_KEY);
   // After the editor pass, draft a couple of alternates and keep the best
   // voice-compliant one. Uses the free scorer when present; never needs a
   // license or a new secret. Set false to publish the editor draft as-is.
@@ -2188,27 +2214,37 @@ async function main() {
   const USE_COVER = existsSync(COVER_PATH);
   const PREVIEW = !USE_COVER && config.preview ? config.preview : null;
 
-  const baseRequired = {
-    GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA,
-    GEMINI_API_KEY, X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET,
-  };
-  // Homepage URL only required when it's the image source.
-  const required = (USE_COVER || PREVIEW) ? baseRequired : { ...baseRequired, HOMEPAGE_URL };
+  const baseRequired = DRAFT_MODE
+    ? { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA }
+    : {
+      GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA,
+      GEMINI_API_KEY, X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET,
+    };
+  // Homepage URL only required when it's the image source. Draft mode skips
+  // screenshots and media upload, so it never needs a deployed URL.
+  const required = (DRAFT_MODE || USE_COVER || PREVIEW) ? baseRequired : { ...baseRequired, HOMEPAGE_URL };
   for (const [k, v] of Object.entries(required)) {
     if (!v) throw new Error(`Missing required env var: ${k}`);
   }
 
-  const imageMode = USE_COVER ? 'static cover' : PREVIEW ? 'local preview build' : 'deployed homepage';
-  console.log(`Image mode: ${imageMode}; commit link ${includeCommitLink ? 'on' : 'off'}.`);
+  const imageMode = DRAFT_MODE
+    ? 'draft issue (no screenshot)'
+    : USE_COVER ? 'static cover' : PREVIEW ? 'local preview build' : 'deployed homepage';
+  console.log(`Mode: ${POST_MODE}; image mode: ${imageMode}; commit link ${includeCommitLink ? 'on' : 'off'}.`);
+  if (DRAFT_MODE && !HAS_GEMINI) {
+    console.warn('GEMINI_API_KEY is missing; draft mode will use a simple template and say so in the issue.');
+  }
 
   const VOICE = buildVoice(includeCommitLink);
 
   // ---- 1. commit context ----
 
   const ghHeaders = { Authorization: `Bearer ${GITHUB_TOKEN}`, 'User-Agent': 'auto-post' };
-  const history = loadHistory(HISTORY_PATH);
+  const historyAll = loadHistoryAll(HISTORY_PATH);
+  const history = historyAll.slice(-10);
   let activeSha = GITHUB_SHA;
   let activeBeforeSha = GITHUB_BEFORE_SHA;
+  let draftIssues = [];
 
   const skipBatch = (reason) => {
     console.log(`Skipping batch: ${reason}`);
@@ -2216,47 +2252,114 @@ async function main() {
     if (summary) {
       writeFileSync(
         summary,
-        ['### Auto-post skipped', '', `**Reason:** ${reason}`, 'Nothing was published to X.', ''].join('\n'),
+        [
+          DRAFT_MODE ? '### X draft skipped' : '### Auto-post skipped',
+          '',
+          `**Reason:** ${reason}`,
+          DRAFT_MODE ? 'No draft issue was created.' : 'Nothing was published to X.',
+          '',
+        ].join('\n'),
         { flag: 'a' },
       );
     }
   };
 
-  if (BATCH_POSTS && process.env.TRIGGER === 'push') {
+  if (USE_BATCH && process.env.TRIGGER === 'push') {
     skipBatch('batch mode is on, so this merge waits for the weekly pick');
     return;
   }
-  if (BATCH_POSTS && process.env.TRIGGER !== 'push') {
-    const last = [...history].reverse().find((h) => h && (h.posted_at || h.sha));
-    const listRes = await fetch(
-      `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits?sha=${GITHUB_SHA}&per_page=30`,
-      { headers: ghHeaders },
-    );
-    if (!listRes.ok) throw new Error(`GitHub commit list failed: ${listRes.status}`);
-    const listed = await listRes.json();
+  if (USE_BATCH && process.env.TRIGGER !== 'push') {
+    if (DRAFT_MODE) {
+      try {
+        draftIssues = await listDraftIssues({ repo: GITHUB_REPOSITORY, token: GITHUB_TOKEN });
+      } catch (err) {
+        console.warn(`Could not list previous x-draft issues (${err.message}); falling back to history.jsonl.`);
+      }
+    }
+    const drafted = new Set([
+      ...draftedShasFromHistory(historyAll),
+      ...draftedShasFromIssues(draftIssues),
+    ]);
+    const last = latestPick({ history: historyAll, issues: draftIssues })
+      || [...historyAll].reverse().find((h) => h && (h.posted_at || h.sha));
+    const listed = [];
+    const COMMIT_CAP = 200;
+    let reachedLastPick = false;
+    for (let page = 1; page <= 5 && listed.length < COMMIT_CAP && !reachedLastPick; page++) {
+      const listRes = await fetch(
+        `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits?sha=${GITHUB_SHA}&per_page=100&page=${page}`,
+        { headers: ghHeaders },
+      );
+      if (!listRes.ok) throw new Error(`GitHub commit list failed: ${listRes.status}`);
+      const batch = await listRes.json();
+      if (!Array.isArray(batch) || !batch.length) break;
+      for (const item of batch) {
+        if (last?.sha && item.sha === last.sha) {
+          reachedLastPick = true;
+          break;
+        }
+        listed.push(item);
+        if (listed.length >= COMMIT_CAP) break;
+      }
+      if (batch.length < 100) break;
+    }
     const candidates = [];
-    for (const item of Array.isArray(listed) ? listed : []) {
-      if (last?.sha && item.sha === last.sha) break;
+    for (const item of listed) {
+      if (drafted.has(item.sha)) continue;
       const detailRes = await fetch(
         `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${item.sha}`,
         { headers: ghHeaders },
       );
       const detail = detailRes.ok ? await detailRes.json() : { files: [] };
+      let prTitle = '';
+      let prBody = '';
+      try {
+        const prRes = await fetch(
+          `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${item.sha}/pulls`,
+          { headers: ghHeaders },
+        );
+        if (prRes.ok) {
+          const prs = await prRes.json();
+          if (Array.isArray(prs) && prs.length) {
+            prTitle = prs[0].title ?? '';
+            prBody = (prs[0].body ?? '').slice(0, 1500);
+          }
+        }
+      } catch (err) {
+        console.warn(`PR lookup failed for ${item.sha}: ${err.message}`);
+      }
       candidates.push({
         sha: item.sha,
         message: item.commit?.message ?? '',
         date: item.commit?.author?.date ?? '',
         files: detail.files ?? [],
+        prTitle,
+        prBody,
       });
     }
-    const decision = pickBatchCandidate(candidates, { lastPostedAt: last?.posted_at });
+    let rankedCandidates = candidates;
+    if (HAS_GEMINI && candidates.length) {
+      try {
+        const llm = await gemini([{ text: buildRankPrompt(candidates) }]);
+        rankedCandidates = applyLlmRanks(candidates, llm.ranks || llm.candidates || []);
+        console.log('Ranked batch candidates with Gemini.');
+      } catch (err) {
+        console.warn(`Gemini ranking failed (${err.message}); using the fallback ranker.`);
+      }
+    }
+    const decision = pickBatchCandidate(rankedCandidates, { lastPostedAt: last?.at || last?.posted_at });
+    if (Array.isArray(decision.ranked)) {
+      for (const row of decision.ranked) {
+        console.log(`Rank ${row.rank} demo ${row.demo}: ${(row.prTitle || row.message || '').split('\n')[0]} — ${row.reason || ''}`);
+      }
+    }
     if (!decision.pick) {
       skipBatch(decision.reason || 'nothing worth posting this week');
       return;
     }
     activeSha = decision.pick.sha;
     activeBeforeSha = last?.sha || '';
-    console.log(`Batch pick: ${decision.pick.sha} rank ${decision.pick.rank} — ${(decision.pick.message || '').split('\n')[0]}`);
+    console.log(`Batch pick: ${decision.pick.sha} rank ${decision.pick.rank} — ${(decision.pick.prTitle || decision.pick.message || '').split('\n')[0]} (${decision.pick.reason || 'no reason'})`);
   }
 
   const commitRes = await fetch(
@@ -2326,7 +2429,12 @@ async function main() {
     if (prRes.ok) {
       const prs = await prRes.json();
       if (Array.isArray(prs) && prs.length) {
-        pr = { title: prs[0].title ?? '', body: (prs[0].body ?? '').slice(0, 1200) };
+        pr = {
+          number: prs[0].number,
+          title: prs[0].title ?? '',
+          body: (prs[0].body ?? '').slice(0, 1200),
+          html_url: prs[0].html_url ?? '',
+        };
       }
     }
   } catch (err) {
@@ -2380,7 +2488,9 @@ async function main() {
           '### Auto-post skipped',
           '',
           `**Reason:** ${reason}`,
-          DRY_RUN ? '**Dry run:** nothing would have been published.' : 'Nothing was published to X.',
+          DRY_RUN
+            ? '**Dry run:** nothing would have been published.'
+            : DRAFT_MODE ? 'No draft issue was created.' : 'Nothing was published to X.',
           '',
         ].join('\n'),
         { flag: 'a' },
@@ -2393,12 +2503,14 @@ async function main() {
       message: commitMessage,
       files,
       prTitle: pr?.title || '',
+      honorSkipPost: !DRAFT_MODE,
     });
     if (visibility.confident && visibility.skip) {
       await skipIfInvisible(visibility.reason);
       return;
     }
     try {
+      if (!HAS_GEMINI) throw new Error('GEMINI_API_KEY missing');
       const decision = await gemini([{
         text: `Decide whether this merge is worth posting to X.
 
@@ -2443,7 +2555,10 @@ Return ONLY JSON: { "post": boolean, "reason": string }`,
     : '';
   const wantRoutes = !USE_COVER;
 
-  const draftPlan = await gemini([{
+  let geminiFallback = DRAFT_MODE && !HAS_GEMINI;
+  let draftPlan = { changes: [] };
+  if (HAS_GEMINI) {
+    draftPlan = await gemini([{
     text: `${VOICE}
 
 ${POST_EXAMPLES}
@@ -2505,14 +2620,32 @@ ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most lik
 ` : ''}    }
   ]
 }`,
-  }]);
+    }]);
+  } else if (DRAFT_MODE) {
+    draftPlan = {
+      changes: [{
+        clause: templateDraftPost({
+          message: commitMessage,
+          prTitle: pr?.title || '',
+        }),
+        attach: templateAttachNote({
+          message: commitMessage,
+          prTitle: pr?.title || '',
+          prBody: pr?.body || '',
+          files,
+        }),
+      }],
+    };
+  } else {
+    throw new Error('Missing required env var: GEMINI_API_KEY');
+  }
 
   const rawChanges = Array.isArray(draftPlan.changes) ? draftPlan.changes : [];
   const changes = rawChanges
     .filter((c) => c && typeof c === 'object' && typeof c.clause === 'string' && c.clause.trim())
     .map((c) => ({ ...c, clause: c.clause.trim() }))
     .slice(0, MAX_BUNDLE_IMAGES);
-  if (!changes.length) throw new Error('Gemini returned no usable changes.');
+  if (!changes.length) throw new Error(HAS_GEMINI ? 'Gemini returned no usable changes.' : 'Template draft produced no text.');
 
   let postText = changes.map((c) => c.clause).join('\n');
   const attachNote = changes.map((c) => c.attach).filter(Boolean).join(' | ')
@@ -2533,7 +2666,11 @@ ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most lik
 
   try {
     let media = []; // { type: 'image'|'video', file, note }, one per captured change (in order)
-    if (USE_COVER) {
+    if (DRAFT_MODE) {
+      // Draft mode never screenshots, records, or uploads media. The issue
+      // tells the human what to attach when they tap the post link.
+      console.log('Draft mode: skipping screenshots, recordings, and media upload.');
+    } else if (USE_COVER) {
       // Static cover is always singular — one image regardless of how many
       // changes were found; there's nothing per-change to screenshot.
       media = [{ type: 'image', file: COVER_PATH, note: 'static cover image' }];
@@ -2637,6 +2774,7 @@ ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most lik
     imagePaths = picked.items.map((m) => m.file);
     imageNotes = picked.items.map((m) => m.note);
     mediaTypes = picked.items.map((m) => m.type);
+    if (DRAFT_MODE) imageNotes = [attachNote];
 
     // ---- 4. editor pass ----
 
@@ -2648,6 +2786,7 @@ ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most lik
       ? `ATTACHED IMAGES (${imageNotes.length}, same order as the draft's lines):\n${imageNotes.map((n, i) => `${i + 1}. ${n}`).join('\n')}`
       : `ATTACHED IMAGE: ${imageNotes[0] ?? '(none)'}`;
 
+    if (HAS_GEMINI) {
     const edited = await gemini([{
       text: `${VOICE}
 
@@ -2675,12 +2814,13 @@ Return ONLY JSON: { "post_text": string, "critique": string }`,
     } else {
       console.warn('Editor pass returned empty text; keeping original draft.');
     }
+    }
 
     // ---- 4a. pick among a few voice-compliant drafts ----
     // The engagement scorer rewards questions and does not enforce Ethan's
     // writing rules, so ranking is voice-first. The free scorer is only a
     // tiebreaker among drafts that already pass lintVoice.
-    if (PICK_BEST_DRAFT) {
+    if (PICK_BEST_DRAFT && HAS_GEMINI) {
       try {
         const alts = await gemini([{
           text: `${VOICE}
@@ -2754,7 +2894,7 @@ Return ONLY JSON: { "post_text": string }`,
         console.log(`Post score (free): ${diag.score}/100. Weak spots: ${
           diag.issues.length ? diag.issues.map((i) => `${i.lever}[${i.severity}]`).join(', ') : 'none'}.`);
 
-        if (OPTIMIZE_POST && OPTIMIZE_ITERATIONS > 0) {
+        if (OPTIMIZE_POST && OPTIMIZE_ITERATIONS > 0 && HAS_GEMINI) {
           const pro = await loadScorerPro();
           if (pro && SCORER_LICENSE_KEY) {
             try {
@@ -2855,6 +2995,68 @@ Return ONLY JSON: { "post_text": string }`,
       : imageNotes.length > 1
         ? `**Images:**\n${imageNotes.map((n, i) => `${i + 1}. ${n}`).join('\n')}`
         : `**Image:** ${imageNotes[0] ?? '(none)'}`;
+
+    if (DRAFT_MODE) {
+      const issueBody = buildDraftIssueBody({
+        postText: finalText,
+        attachNote,
+        repo: GITHUB_REPOSITORY,
+        sha: activeSha,
+        serverUrl: GITHUB_SERVER_URL || 'https://github.com',
+        pr,
+        commitMessage,
+        geminiFallback,
+        dryRun: DRY_RUN,
+      });
+      const issueTitle = draftIssueTitle(finalText);
+      if (DRY_RUN) {
+        console.log('DRY RUN — not creating an x-draft issue and not calling the X API.');
+        const summary = process.env.GITHUB_STEP_SUMMARY;
+        if (summary) {
+          writeFileSync(
+            summary,
+            ['### X draft dry run (no issue created)', '', issueBody].join('\n'),
+            { flag: 'a' },
+          );
+        }
+      } else {
+        const issue = await createDraftIssue({
+          repo: GITHUB_REPOSITORY,
+          token: GITHUB_TOKEN,
+          title: issueTitle,
+          body: issueBody,
+        });
+        console.log(`Created x-draft issue #${issue.number}: ${issue.html_url}`);
+        mkdirSync(dirname(HISTORY_PATH), { recursive: true });
+        appendFileSync(HISTORY_PATH, JSON.stringify({
+          sha: activeSha,
+          tweet_id: null,
+          issue_number: issue.number,
+          issue_url: issue.html_url,
+          drafted: true,
+          text: finalText,
+          attach: attachNote,
+          posted_at: new Date().toISOString(),
+          predicted: postPrediction,
+        }) + '\n');
+        const summary = process.env.GITHUB_STEP_SUMMARY;
+        if (summary) {
+          writeFileSync(
+            summary,
+            [
+              '### X draft ready (tap to post)',
+              '',
+              `**Issue:** ${issue.html_url}`,
+              `**Post:** ${finalText}`,
+              `**Attach:** ${attachNote}`,
+              '',
+            ].join('\n'),
+            { flag: 'a' },
+          );
+        }
+      }
+      return;
+    }
 
     if (DRY_RUN) {
       // Preview mode: everything ran except the publish. Nothing is written to
