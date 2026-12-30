@@ -129,9 +129,9 @@ export const REACH = {
   mediaBoost: 1.08, // ×1.08 when media is attached.
   videoBoost: 1.12, // ×1.12 for video specifically (higher dwell/watch ceiling).
 
-  // Hashtags past the first read as spammy; the model reads meaning, not tags.
-  hashtagPenaltyPer: 0.96, // multiplied once per hashtag beyond the first.
-  hashtagFreeAllowance: 1, // first N hashtags are free.
+  // Any hashtag counts against a post. Ethan's writing rules ban them.
+  hashtagPenaltyPer: 0.9, // multiplied once per hashtag.
+  hashtagFreeAllowance: 0,
 
   // Cramming many @mentions looks like reply-spam / reach-hacking.
   mentionPenaltyPer: 0.97, // per @mention beyond the allowance.
@@ -140,9 +140,10 @@ export const REACH = {
   // ALL-CAPS SHOUTING and !!!/??? runs are low-quality signals.
   shoutPenalty: 0.94,
 
-  // Emoji in moderation is fine; a wall of emoji is a spam signal.
-  emojiSpamPenalty: 0.95, // applied when emoji count exceeds emojiSpamThreshold.
-  emojiSpamThreshold: 4,
+  // Any emoji counts against a post. Ethan's writing rules ban them.
+  emojiSpamPenalty: 0.9, // applied when emoji count exceeds emojiSpamThreshold.
+  emojiSpamThreshold: 0,
+  emDashPenalty: 0.9,
 
   // Floor so no single content choice can zero out the score entirely.
   floor: 0.6,

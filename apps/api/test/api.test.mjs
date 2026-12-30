@@ -62,6 +62,57 @@ test('POST /api/v1/score returns the score shape for a real draft', async () => 
   assert.equal(res.headers.get('access-control-allow-origin'), ORIGIN);
 });
 
+test('score reports predictionSource features when no Gemini key is configured', async () => {
+  const res = await worker.fetch(
+    req('/api/v1/score', { method: 'POST', body: { text: 'Tab bar can float now, so the same nav works as a rounded card.' } }),
+    env,
+  );
+  const j = await res.json();
+  assert.equal(j.predictionSource, 'features');
+  assert.equal(j.fallbackReason, 'no-gemini-key');
+  assert.equal(j.critique, null);
+});
+
+test('score reports model-call-failed when a configured key cannot grade', async () => {
+  const orig = globalThis.fetch;
+  globalThis.fetch = async () => new Response('permission denied', { status: 403 });
+  try {
+    const res = await worker.fetch(
+      req('/api/v1/score', { method: 'POST', body: { text: 'Tab bar can float now, so the same nav works as a rounded card.' } }),
+      { ...env, GEMINI_API_KEY: 'test-key-not-real' },
+    );
+    const j = await res.json();
+    assert.equal(j.predictionSource, 'features');
+    assert.equal(j.fallbackReason, 'model-call-failed');
+    assert.equal(typeof j.predictionError, 'string');
+    assert.ok(!j.predictionError.includes('test-key-not-real'));
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
+test('score flags drafts over 280 characters without rejecting them', async () => {
+  const text = `${'Tab bar can float now. '.repeat(20)}end`;
+  assert.ok(text.length > 280);
+  const res = await worker.fetch(
+    req('/api/v1/score', { method: 'POST', body: { text, hasMedia: true, mediaType: 'image' } }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  const j = await res.json();
+  assert.equal(j.overLimit, true);
+  assert.equal(j.charLimit, 280);
+  assert.equal(j.charCount, text.trim().length);
+});
+
+test('Pages preview origins get CORS headers', async () => {
+  const res = await worker.fetch(
+    req('/api/v1/health', { origin: 'https://abc123.post-scorer-web.pages.dev' }),
+    env,
+  );
+  assert.equal(res.headers.get('access-control-allow-origin'), 'https://abc123.post-scorer-web.pages.dev');
+});
+
 test('score serves a cached grade when one exists (reproducibility)', async () => {
   const { gradeCacheKey } = await import('../src/score.mjs');
   const store = new Map();

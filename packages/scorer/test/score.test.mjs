@@ -25,9 +25,9 @@ test('a body link shows up as a reach lever and lowers the multiplier', () => {
   assert.ok(withLink.levers.some((l) => l.lever === 'body-link' && l.subscore === 'reach'));
 });
 
-test('a reply-less post flags a high-severity reply-bait issue', async () => {
-  const r = await evaluate('updated the settings page today');
-  assert.ok(r.issues.some((i) => i.lever === 'reply-bait' && i.severity === 'high'));
+test('a reply-less statement is not flagged as reply-bait', async () => {
+  const r = await evaluate({ text: 'Tab bar can float now, so the same nav works as a rounded card or full-bleed.', hasMedia: true, mediaType: 'image' });
+  assert.ok(!r.issues.some((i) => i.lever === 'reply-bait'));
 });
 
 test('media boosts reach; video boosts more than image', () => {
@@ -38,11 +38,11 @@ test('media boosts reach; video boosts more than image', () => {
   assert.ok(vid > img);
 });
 
-test('excess hashtags penalize reach and carry a count', () => {
-  const spammy = reachMultiplier(extractFeatures('shipping a feature #build #ship #dev #code #oss'));
-  const clean = reachMultiplier(extractFeatures('shipping a feature #build'));
-  assert.ok(spammy.multiplier < clean.multiplier);
-  const tag = spammy.levers.find((l) => l.lever === 'hashtags');
+test('any hashtag penalizes reach and carry a count', () => {
+  const tagged = reachMultiplier(extractFeatures('shipping a feature #build'));
+  const clean = reachMultiplier(extractFeatures('shipping a feature for the catalog'));
+  assert.ok(tagged.multiplier < clean.multiplier);
+  const tag = tagged.levers.find((l) => l.lever === 'hashtags');
   assert.ok(tag && tag.count >= 1);
 });
 
@@ -52,10 +52,22 @@ test('length factor peaks in the ideal band and flags a lever when off', () => {
   assert.ok(lengthFactor(extractFeatures('x'.repeat(275))).factor < 1);
 });
 
-test('a reply-inviting post scores at least as high as a flat one', async () => {
-  const flat = await evaluate('updated the settings page today');
-  const baity = await evaluate('rebuilt the settings page. what setting do you always change first?');
-  assert.ok(baity.score >= flat.score);
+test('a plain statement does not rank below the same line with a bait question', async () => {
+  const statement = 'Tab bar can float now, so the same nav works as a rounded card or full-bleed.';
+  const flat = await evaluate({ text: statement, hasMedia: true, mediaType: 'image' });
+  const baity = await evaluate({ text: `${statement} Which layout do you use?`, hasMedia: true, mediaType: 'image' });
+  assert.ok(flat.score >= baity.score, `statement ${flat.score} should be >= bait ${baity.score}`);
+});
+
+test('a hashtag or emoji lowers the score', async () => {
+  const statement = 'Tab bar can float now, so the same nav works as a rounded card or full-bleed.';
+  const base = await evaluate({ text: statement, hasMedia: true, mediaType: 'image' });
+  const tagged = await evaluate({ text: `${statement} #design`, hasMedia: true, mediaType: 'image' });
+  const emoji = await evaluate({ text: `${statement} 📱`, hasMedia: true, mediaType: 'image' });
+  const dashed = await evaluate({ text: 'Tab bar can float now — the same nav works as a rounded card or full-bleed.', hasMedia: true, mediaType: 'image' });
+  assert.ok(tagged.score < base.score);
+  assert.ok(emoji.score < base.score);
+  assert.ok(dashed.score < base.score);
 });
 
 test('negative-feedback probability drags net expected value down', () => {

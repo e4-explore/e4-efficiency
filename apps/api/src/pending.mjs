@@ -37,7 +37,7 @@ export async function handleEnqueue(request, env, origin) {
     return error('NOT_CONFIGURED', 'PENDING KV binding not configured.', { status: 501, origin, env });
   }
   if (!env.ENQUEUE_TOKEN) {
-    return error('NOT_CONFIGURED', 'ENQUEUE_TOKEN secret not set on the Worker.', { status: 501, origin, env });
+    return error('NOT_CONFIGURED', 'Deferral is off until ENQUEUE_TOKEN and the X posting secrets are configured on the Worker.', { status: 501, origin, env });
   }
   const auth = request.headers.get('authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
@@ -87,6 +87,10 @@ export async function handleEnqueue(request, env, origin) {
 export async function fireDue(env) {
   if (!env.PENDING) {
     console.warn('fireDue: PENDING KV binding not configured; skipping.');
+    return;
+  }
+  if (!env.ENQUEUE_TOKEN || !env.X_API_KEY || !env.X_API_SECRET || !env.X_ACCESS_TOKEN || !env.X_ACCESS_TOKEN_SECRET) {
+    console.warn('fireDue: deferral is off until ENQUEUE_TOKEN and the X posting secrets are configured.');
     return;
   }
   const nowIso = new Date().toISOString();

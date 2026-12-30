@@ -9,6 +9,7 @@ compatibility_flags = ["nodejs_compat"]
 
 # Public UI origins allowed to call the API (CORS allowlist), comma-separated.
 # Dev: the Pages dev server on :8788. Prod: the Cloudflare Pages domain.
+# HTTPS preview hosts matching *.post-scorer-web.pages.dev are also allowed in code.
 [vars]
 ALLOWED_ORIGINS = "http://localhost:8788,https://post-scorer-web.pages.dev"
 

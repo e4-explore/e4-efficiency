@@ -11,11 +11,24 @@ export function allowedOrigins(env) {
     .filter(Boolean);
 }
 
+// Preview deploys land on https://<branch-or-hash>.post-scorer-web.pages.dev.
+export function isPagesPreviewOrigin(origin) {
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'https:' && (
+      url.hostname === 'post-scorer-web.pages.dev'
+      || url.hostname.endsWith('.post-scorer-web.pages.dev')
+    );
+  } catch {
+    return false;
+  }
+}
+
 // CORS headers for a response, given the request Origin. Returns {} when the
 // origin isn't allowlisted — the browser then blocks the cross-origin read.
 export function corsHeaders(origin, env) {
   const list = allowedOrigins(env);
-  if (!origin || !list.includes(origin)) return {};
+  if (!origin || (!list.includes(origin) && !isPagesPreviewOrigin(origin))) return {};
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': CORS_METHODS,

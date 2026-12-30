@@ -9,7 +9,7 @@ const DEV_LICENSE = 'v1.eyJzdWIiOiJlNC1leHBsb3JlLW93bmVyIiwicGxhbiI6InBybyIsImlh
 
 // Stub LLM (no network): predicts probabilities + notes, and rewrites on demand.
 const stubLlm = async (prompt) => {
-  if (/Rewrite the post/.test(prompt)) return { post_text: 'cut onboarding from 3 minutes to 30 seconds. what is the slowest step in your own signup?', rationale: 'tighter' };
+  if (/Rewrite the post/.test(prompt)) return { post_text: 'cut onboarding from 3 minutes to 30 seconds.', rationale: 'tighter' };
   return { probabilities: { like: 0.28, reply: 0.16, quote: 0.05, shareViaCopyLink: 0.04, shareViaDm: 0.03, followAuthor: 0.02, click: 0.16, bidiFollowReplyBoost: 0.03, report: 0.001 }, hookStrength: 0.85, clarity: 0.85, critique: 'lead with the number', suggestions: ['open with the concrete metric'] };
 };
 
@@ -45,12 +45,12 @@ test('gradeWithLlm works with no llm (deterministic, still ungated)', async () =
 
 test('optimizer keeps trying after a non-improving rewrite (patience)', async () => {
   let n = 0;
-  const strong = 'what should i automate next? tell me your worst task.';
+  const strong = 'Signup now takes 30 seconds, down from 3 minutes on the old form.';
   const llm = async (prompt) => {
     if (/Rewrite the post/.test(prompt)) {
       n += 1;
-      // First draft is deliberately weak (long, crammed, no question → lower
-      // score); the second is strong. Pre-fix, the loop quit after the first
+      // First draft is deliberately weak (long and crammed); the second is a
+      // plain specific statement. Pre-fix, the loop quit after the first
       // miss and never reached the winning draft.
       return { post_text: n === 1 ? `marketing update ${'x'.repeat(240)}` : strong, rationale: 'r' };
     }

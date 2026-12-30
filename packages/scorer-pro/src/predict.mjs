@@ -92,6 +92,8 @@ export async function predict(features, llm) {
     };
     return { probs: blend(prior, llmProbs), notes, source: 'hybrid' };
   } catch (err) {
-    return { probs: prior, notes: {}, source: 'features', error: String(err?.message || err) };
+    const raw = String(err?.message || err);
+    const error = raw.replace(/key=[^&\s"']+/gi, 'key=REDACTED').replace(/AIza[0-9A-Za-z_-]+/g, 'REDACTED').slice(0, 240);
+    return { probs: prior, notes: {}, source: 'features', error };
   }
 }

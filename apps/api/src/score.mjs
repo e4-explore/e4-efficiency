@@ -46,7 +46,8 @@ export function operatorLlm(env) {
 const GRADE_SAMPLES = 3;
 // Bump when the grader (prompt/model/weights) changes materially, so stale
 // cache entries stop being served.
-const GRADE_CACHE_V = 1;
+const GRADE_CACHE_V = 2;
+const CHAR_LIMIT = 280;
 const GRADE_TTL = 60 * 60 * 24 * 30; // 30 days
 
 // Deterministic cache key for a graded post. Same post + media → same key, so a
@@ -73,8 +74,13 @@ export async function handleScore(request, env, origin) {
   // Median of N samples when grading with the model — one draw can swing the
   // score tens of points; the median kills the outliers so the value we cache
   // is representative.
-  const r = await gradeWithLlm(parsed.input, { platform: 'x', llm: operatorLlm(env), samples: GRADE_SAMPLES });
+  const llm = operatorLlm(env);
+  const r = await gradeWithLlm(parsed.input, { platform: 'x', llm, samples: GRADE_SAMPLES });
+  if (r.predictionSource !== 'hybrid') {
+    console.warn(`score fallback: ${llm ? 'model-call-failed' : 'no-gemini-key'}${r.predictionError ? ` (${r.predictionError})` : ''}`);
+  }
 
+  const charCount = parsed.input.text.length;
   const payload = {
     score: r.score,
     subscores: r.subscores,
@@ -84,6 +90,12 @@ export async function handleScore(request, env, origin) {
     tier: 'free',
     predictionSource: r.predictionSource,
     version: VERSION,
+    // Additive fields. Existing clients can ignore them.
+    overLimit: charCount > CHAR_LIMIT,
+    charCount,
+    charLimit: CHAR_LIMIT,
+    fallbackReason: r.predictionSource === 'hybrid' ? null : (llm ? 'model-call-failed' : 'no-gemini-key'),
+    predictionError: r.predictionError || null,
   };
 
   // Only cache real LLM grades — the deterministic path is already reproducible,
