@@ -12,7 +12,7 @@ const LEVER_TEXT = {
   mentions: (i) => `Trim the @mentions${i.count ? ` (about ${i.count} too many)` : ''}. Cramming accounts in looks like reach-hacking and gets filtered.`,
   'all-caps': 'Ease off the ALL-CAPS. Sustained shouting reads as low quality.',
   punctuation: 'Cut the !!!/??? runs down to a single mark.',
-  emoji: 'Remove the emoji. The writing rules ban them.',
+  emoji: 'Keep at most one reaction emoji. Extra emoji read as spam.',
   'length-thin': 'Too thin to say much. Add the specific detail or the "why it matters" so there\'s something to engage with.',
   'length-crammed': "Getting crammed near the limit. Cut anything that isn't the one idea.",
   'length-over': (i) => `Over the 280-char limit${i.overBy ? ` by ${i.overBy}` : ''}. Tighten it or split into a thread.`,

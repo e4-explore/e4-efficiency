@@ -169,12 +169,13 @@ so it screenshots production as-is.
 
 ## Voice
 
-Hardcoded in `post.mjs` (`buildVoice` + `RUBRIC` + `POST_EXAMPLES`). One idea:
-what a visitor can now see or do, and why that is worth knowing. Plain words,
-no changelog verbs, no hashtags, no emoji, no em dashes, no marketing
-language, under 280 chars (240 if the commit link is enabled). Fixes,
-refactors, docs, and other invisible changes are skipped by default. Edit
-those to retune; the referenced action picks up the change on the next tag.
+Hardcoded in `post.mjs` (`buildVoice` + `RUBRIC` + `POST_EXAMPLES`). Write as
+Ethan texting a friend: the one thing a viewer would notice, plus a reason,
+reaction, or dry aside. Ideally under 160 characters. Mixed casing and "..."
+are fine. One reaction emoji is allowed. No hashtags, em dashes, corporate
+"we", launch hype, or changelog phrasing. Fixes, refactors, docs, and other
+invisible changes are skipped by default. Edit those to retune; the referenced
+action picks up the change on the next tag.
 
 ## Files in this skill
 

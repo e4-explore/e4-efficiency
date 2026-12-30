@@ -191,10 +191,11 @@ The voice is hardcoded inside `templates/post.mjs` — single voice for every
 project the skill is installed in, by design. Edit the `VOICE` constant in
 that file to change it for all future installs.
 
-Current voice: one idea, what a visitor can now see or do and why that is
-worth knowing, in plain words. Lead with the visible change. No changelog
-verbs, no hashtags, no emoji, no em dashes, no marketing language, under 280
-chars (240 with the commit link enabled). Fixes, refactors, docs, and other
+Current voice: Ethan texting a friend a screen recording of something he just
+made. One thing a viewer would notice, plus a reason, reaction, or dry aside.
+One or two short beats, ideally under 160 characters. Mixed casing and "..."
+are fine. One reaction emoji is allowed. No hashtags, em dashes, corporate
+"we", launch hype, or changelog phrasing. Fixes, refactors, docs, and other
 changes a visitor would not notice are skipped by default.
 
 ## What's in v1

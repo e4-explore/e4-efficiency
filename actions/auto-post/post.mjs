@@ -89,30 +89,38 @@ const geminiWaitBudget = { remainingMs: GEMINI_WAIT_BUDGET_MS };
 
 const RUBRIC = `
 What a good post is:
-- Short, casual, easy to skim. Fragments are fine. Full explanatory sentences are not the goal.
-- Aim for 2 to 12 words when the change can be named that briefly.
-- Lowercase is fine. No marketing tone.
-- Name the visible change. Skip the why-speech.
-- Only claim what actually shipped. Do not invent numbers, motives, or outcomes.
-- If a screenshot or clip is attached, let the media show the UI.
-- Stay different from recent posts in the actual detail, not by shuffling the first word.
+- Write as Ethan (@e4_explore), like he is texting a friend a screen recording of something he just made.
+- Casual, warm, self-deprecating, and into small design details.
+- Find the one thing a viewer would notice, then add his reason, reaction, or a dry aside.
+- One or two short beats. Under 280 characters, ideally under 160. Natural mixed casing. Lowercase is optional.
+- A stranger can tell what changed, and it sounds like Ethan, not a release note.
+- Only claim what actually shipped. Never invent facts, anecdotes, or feelings presented as specific events.
+- Stay different from last week's post in the angle and the detail, not by shuffling the first word.
 `.trim();
 
 const POST_EXAMPLES = `
-Good posts (match this bar):
-- "book recs with a note. also renamed mystack to burrow"
-- "renamed to burrow"
-- "3D head for the about section"
-- "records slide out of the sleeve"
-- "tab bar can float"
+Real posts by Ethan (match this voice):
+- "real 2007 vibes coming in. Top 8 ranking. / At this point I am just recreating myspace, but with more flexibility 😂"
+- "good bye panels.... you were always in the way. Hellloooo inline editing"
+- "vibecoding my webflow site so I don't have to pay them 😅"
+- "custom cursors. Say less 👻"
+
+Approved rewrites:
+- burrow rename plus recommend with a name and a note:
+  "bye mystack... hello burrow 👋
+
+you can drop movie and book recs there now with your name and a note on why. no bad recommendations please. jk send them all"
+- portfolio 3D head:
+  "Regular headshot wasn't enough apparently... made a 3D head for my about section.
+
+it spins until you hover or tap, then it turns and looks at you 👀"
 
 Bad posts (do not write like this):
 - "Visitors can now recommend a film with a note, and the site is now called burrow."
-- "I made the About photo an interactive 3D head so visitors can spin it."
 - "We renamed the Storybook setup button to 'Create App' so it's easier to spin up a new project."
-- "The stats header now reads 'Soccer Bet Record' to reflect broader coverage beyond the World Cup."
-- "Internal branch merge to keep the codebase synchronized, with no user-facing changes."
+- "Excited to announce the launch of our new 3D head! 🚀🔥"
 - "Glassmorphism is an accessibility nightmare... Are frosted cards ever worth breaking contrast standards?"
+- "Internal branch merge to keep the codebase synchronized, with no user-facing changes."
 `.trim();
 
 function buildVoice(includeCommitLink) {
@@ -121,30 +129,34 @@ function buildVoice(includeCommitLink) {
     : '- Under 280 characters total.';
   return `
 Voice rules (follow strictly):
-- One idea only. Short, casual, easy to skim. Fragments are fine.
-- Aim for 2 to 12 words when possible. Lowercase is allowed.
-- Write how a builder posts on X: "3D head for the about section", "renamed to burrow", "book recs with a note. also renamed mystack to burrow".
-- Do not write full explanatory sentences. No "now", no "visitors can", no "is now called", no "I made".
-- Never open with a title-case changelog verb like "Added" or "Fixed". Lowercase "renamed to burrow" is fine.
+- Write as Ethan (@e4_explore), like he is texting a friend a screen recording of something he just made. Casual, warm, self-deprecating, and into small design details.
+- Find the one thing a viewer would notice, then add his reason, reaction, or a dry aside.
+- Choose one angle: (1) show it and react, (2) lead with the real reason he built it, (3) say goodbye to the old version, (4) personify the feature or use one light pun, (5) invite people to try it, or (6) use a familiar comparison.
+- One or two short beats. Under 280 characters, ideally under 160. Natural mixed casing. Lowercase is optional. Natural ellipses ("...") are fine.
+- A single reaction emoji is allowed when it genuinely adds a reaction: 😂 😅 🤷 👀 👋. The reference posts also use 👻 the same way.
+- Never invent facts, anecdotes, or feelings presented as specific events. Do not imitate Ethan's old automated posts.
+- Check that a stranger can tell what changed, and that it sounds like Ethan, not a release note.
 - Always name the exact screen recording or screenshot to attach. Prefer a short clip when the change is an interaction.
 - Only claim what actually shipped. If the commit message, PR, or diff does not support a detail, leave it out.
 - If the change is a fix, refactor, docs edit, chore, or anything a visitor would not notice, it should not be posted at all.
 
-Do NOT write like AI or like marketing:
-- No em dashes or en dashes (the "—" or "–" characters) anywhere. Use a comma, a period, or reword the sentence.
+Do NOT write like AI, a company, or a launch:
+- No em dashes or en dashes (the "—" or "–" characters) anywhere. Use a comma, a period, an ellipsis, or reword.
 - No "it's not X, it's Y" reversal (and "not just X, but Y"). State what the thing is.
 - No rhetorical question you immediately answer ("The result? Faster loads.").
 - No three-word stack of one-word sentences ("Simple. Clean. Powerful.") and no rule-of-three padding.
 - No fake lead-ins: "Here's the thing", "The thing is", "Let's be honest", "Make no mistake", "Truth is", "Plot twist".
-- No filler intensifiers: "genuinely", "really", "truly", "honestly", "literally", "actually", "very", "just".
+- No filler intensifiers: "genuinely", "really", "truly", "honestly", "literally", "actually", "very".
 - Never these tell-words or phrases: seamless(ly), robust, elevate, leverage, streamline, effortless, empower, unlock, delve, boasts, "designed to", "ensures that", "when it comes to", "not only ... but also", "it's worth noting", "in today's", "game changer", "the power of".
-- No hype words: "amazing", "exciting", "thrilled", "stoked", "huge", "massive".
-- No exclamation marks. No emojis. No hashtags. No marketing language.
+- No hype words: "amazing", "exciting", "thrilled", "stoked", "huge", "massive". No launch language: "excited to announce", "introducing", "now available".
+- No corporate "we". Write as Ethan.
+- No exclamation marks. No hashtags. No marketing language. No extra emoji beyond one reaction emoji.
+- No generic engagement questions, changelog phrasing ("Added", "Fixed", "Renamed the..."), or forced jokes.
 ${limitLine}
 
 Keep it a statement:
-- Do not add a question, a hot take, or a dunk to farm replies. A clean factual post is the goal.
-- Never trash or undercut the thing that shipped.
+- Do not add a question, a hot take, or a dunk to farm replies.
+- Never trash or undercut the thing that shipped. Saying goodbye to the old version is fine.
 - One post, one idea. If a push contains extra minor work, ignore it and write about the one change a visitor would notice.
 `.trim();
 }
@@ -240,7 +252,15 @@ export function lintVoice(text) {
   if (/\?/.test(t)) violations.push({ rule: 'question' });
   if (/[—–]/.test(t)) violations.push({ rule: 'em-dash' });
   if (/[!]/.test(t)) violations.push({ rule: 'exclamation' });
-  if (/\p{Extended_Pictographic}/u.test(t)) violations.push({ rule: 'emoji' });
+  const emoji = t.match(/\p{Extended_Pictographic}/gu) || [];
+  const allowedReaction = /^(?:😂|😅|🤷|👀|👋|👻)$/u;
+  if (emoji.length > 1 || emoji.some((mark) => !allowedReaction.test(mark))) {
+    violations.push({ rule: 'emoji', detail: emoji.join('') });
+  }
+  if (/\bwe\b|\bwe're\b|\bwe've\b|\bour\b/i.test(t)) violations.push({ rule: 'corporate-we' });
+  if (/\b(?:excited to announce|introducing|now available|proud to)\b/i.test(t)) {
+    violations.push({ rule: 'launch-hype' });
+  }
   const hashtags = (t.match(/(^|\s)#[A-Za-z]\w*/g) || []).length;
   if (hashtags > 0) violations.push({ rule: 'hashtags', detail: String(hashtags) });
 
@@ -358,8 +378,8 @@ export function pickBestDraft(candidates, evaluations = []) {
     if (a.disqualified !== b.disqualified) return a.disqualified ? 1 : -1;
     if (a.lintCount !== b.lintCount) return a.lintCount - b.lintCount;
     if (a.issueCount !== b.issueCount) return a.issueCount - b.issueCount;
-    const aLen = a.length >= 8 && a.length <= 80 ? 0 : 1;
-    const bLen = b.length >= 8 && b.length <= 80 ? 0 : 1;
+    const aLen = a.length >= 8 && a.length <= 160 ? 0 : 1;
+    const bLen = b.length >= 8 && b.length <= 160 ? 0 : 1;
     if (aLen !== bLen) return aLen - bLen;
     return b.score - a.score;
   });
@@ -2584,7 +2604,7 @@ Return ONLY a JSON object matching this exact schema (no prose):
 {
   "changes": [
     {
-      "clause": string,           // this ONE change's post text: short, casual, fragment ok, following the voice rules and examples above
+      "clause": string,           // this ONE change's post text, in Ethan's voice, following the voice rules and examples above
       "attach": string,           // the exact screen recording or screenshot to attach, e.g. "clip of the tab bar switching between floating and full-bleed"
       "files": string[]${wantRoutes ? ',' : ''}  // subset of "Files changed" that this specific change corresponds to
 ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most likely to visually showcase THIS change,
@@ -2793,9 +2813,9 @@ ${RUBRIC}
 
 ${POST_EXAMPLES}
 
-You are the editor. Rewrite the draft so a person would want to read it. Keep one idea: what changed and why someone looking at the product would care. Lead with the visible change or the user benefit. Use specifics from the commit and PR. Stay inside the voice rules. If the draft is already strong, tighten it; do not pad it. Do not add a question, a take, hashtags, emoji, or marketing language. Only claim what the commit, PR, and attached media support. If the draft has multiple lines, collapse it to the one visitor-facing idea.
+You are the editor. Rewrite the draft as Ethan texting a friend a screen recording. Keep one idea: the thing a viewer would notice, plus his reason, reaction, or a dry aside. Use one angle. Stay inside the voice rules. If the draft is already strong, tighten it; do not pad it. A single reaction emoji is fine when it adds a reaction. Do not add a question, hashtags, extra emoji, or marketing language. Only claim what the commit, PR, and attached media support. Two short beats are fine. Do not collapse a good two-beat post into a release note.
 
-Keep the draft clean of misleading claims. A plain, accurate post beats a spicy one.
+Keep the draft clean of misleading claims. Clear and in his voice beats a louder post.
 
 Before returning, reread the draft and strip anything that reads as AI-written or like a changelog: em/en dashes, the "it's not X, it's Y" reversal, a rhetorical question you answer yourself ("The result? ..."), three-word stacks ("Simple. Clean. Powerful."), fake lead-ins, filler intensifiers, rule-of-three lists, banned tell-words, and "Added/Fixed/Updated" narration. Rewrite those spots in plain, casual phrasing.
 ${historyBlock}${prBlock}${projectContext ? `\nWHAT THIS PROJECT IS (assume the reader has never heard of it, keep enough orientation that the post stands alone, do NOT prepend it as a label): ${projectContext}\n` : ''}
@@ -2826,14 +2846,14 @@ Return ONLY JSON: { "post_text": string, "critique": string }`,
 
 ${POST_EXAMPLES}
 
-Write 2 alternate versions of the draft below. Same facts, same one idea, still inside the voice rules. Vary the wording, not the claim. Do not add a question, hashtag, emoji, or hype.
-
+Write 3 candidate posts about the same change. Same facts, same one idea. Give each candidate a different angle from the voice rules. Vary from last week's post if one is shown. A single reaction emoji is fine when it adds a reaction. Do not add a question, hashtag, extra emoji, or hype. Prefer the clearest candidate that still sounds like Ethan.
+${historyBlock}
 DRAFT: ${postText}
 COMMIT MESSAGE: ${commitMessage}
 ${prBlock}
 Return ONLY JSON: { "candidates": string[] }`,
         }]);
-        const candidates = [postText, ...(Array.isArray(alts.candidates) ? alts.candidates : [])]
+        const candidates = [...(Array.isArray(alts.candidates) ? alts.candidates : []), postText]
           .map((t) => stripAiTells(String(t || '').trim()))
           .filter(Boolean)
           .slice(0, 3);
@@ -2861,7 +2881,7 @@ Return ONLY JSON: { "candidates": string[] }`,
 
 ${POST_EXAMPLES}
 
-The draft below is too thin, too long, or breaks a voice rule. Rewrite it as a short casual fragment of what shipped. 2 to 12 words. Lowercase ok. No question, hashtag, emoji, or hype.
+The draft below is too thin, too long, or breaks a voice rule. Rewrite it as Ethan: one or two short beats, ideally under 160 characters. Mixed casing ok. One reaction emoji ok if it adds a reaction. No question, hashtag, extra emoji, or hype.
 
 DRAFT: ${postText}
 COMMIT MESSAGE: ${commitMessage}
@@ -2908,7 +2928,7 @@ Return ONLY JSON: { "post_text": string }`,
                 changes.length ? `Change(s): ${changes.map((c) => c.clause).join(' | ')}` : '',
                 pr?.title ? `PR: ${pr.title}` : '',
               ].filter(Boolean).join('\n');
-              const constraints = `${VOICE}\n\n${RUBRIC}\n\n${POST_EXAMPLES}\n\n- Keep the same facts and meaning as the draft.\n- Keep the draft's orientation for a first-time reader: do not strip the context that tells a stranger what the project is and why the change matters.\n- Keep one idea. Do not add a question, take, hashtag, emoji, or marketing line.\n- Only claim what the change context supports.\n\nCHANGE CONTEXT:\n${changeContext || '(the draft above is all that is known)'}`;
+              const constraints = `${VOICE}\n\n${RUBRIC}\n\n${POST_EXAMPLES}\n\n- Keep the same facts and meaning as the draft.\n- Keep the draft's orientation for a first-time reader: do not strip the context that tells a stranger what the project is and why the change matters.\n- Keep one idea. Do not add a question, take, hashtag, extra emoji, or marketing line. One reaction emoji is fine.\n- Only claim what the change context supports.\n\nCHANGE CONTEXT:\n${changeContext || '(the draft above is all that is known)'}`;
               // The optimizer's LLM interface is (prompt) => parsed JSON — exactly
               // what gemini() returns — so we adapt it inline (no extra import).
               const scoreLlm = (prompt) => gemini([{ text: prompt }]);
