@@ -50,7 +50,15 @@ export function fromOpenAICompatible(create, { model = 'grok-2-latest', maxToken
 // against :generateContent (not the models.list catalog, which lists ids that
 // 404 for newer accounts). The adapter skips any that 404, so a stale entry
 // degrades instead of breaking — but keep this list current.
-const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'];
+const GEMINI_MODELS = [
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.6-flash',
+  'gemini-flash-latest',
+];
+
+const DEFAULT_GEMINI_TIMEOUT_MS = 10_000;
 
 // Build a Gemini adapter from a raw API key. Used by the Pro CLI (Node) and the
 // API Worker (workerd) alike — both have global `fetch`, so this stays runtime
@@ -60,30 +68,47 @@ const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3
 //   await llm(prompt, { temperature: 0.1 });  // per-call temperature
 //
 // `model` (optional) is tried first, then the verified fallback list. Honors a
-// per-call `temperature` (scoring runs cool, rewriting warm). maxOutputTokens is
-// 8192 so thinking models have room to reason AND emit the JSON — at 2048 they
-// intermittently truncate (MAX_TOKENS) and the reply won't parse.
-export function fromGeminiKey(key, { model } = {}) {
-  const models = [model, ...GEMINI_MODELS].filter(Boolean);
-  return async (prompt, { temperature = 0.6 } = {}) => {
+// per-call `temperature` (scoring runs cool, rewriting warm) and a per-model
+// `timeoutMs` so a stalled upstream model falls through instead of hanging the
+// Worker. Flash-lite models run with minimal thinking for low latency; non-lite
+// models keep default thinking (some reject MINIMAL with 400) and a 8192 token
+// budget so reasoning + JSON never truncate.
+export function fromGeminiKey(key, { model, timeoutMs = DEFAULT_GEMINI_TIMEOUT_MS, fetchImpl = fetch } = {}) {
+  const models = [...new Set([model, ...GEMINI_MODELS].filter(Boolean))];
+  return async (prompt, { temperature = 0.6, timeoutMs: callTimeoutMs } = {}) => {
+    const attemptTimeout = callTimeoutMs ?? timeoutMs;
     let lastErr = '';
     for (const m of models) {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`,
-        {
+      const generationConfig = {
+        responseMimeType: 'application/json',
+        temperature,
+        maxOutputTokens: 8192,
+        ...(/flash-lite/i.test(m) ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}),
+      };
+      try {
+        const init = {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature, maxOutputTokens: 8192 },
+            generationConfig,
           }),
-        },
-      );
-      if (!res.ok) { lastErr = `${m} ${res.status} ${sanitizeGeminiError(await res.text())}`; continue; }
-      const body = await res.json();
-      const text = body?.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join('');
-      if (text) return JSON.parse(extractFirstJsonObject(text));
-      lastErr = `${m} empty model reply`;
+          ...(attemptTimeout > 0 && typeof AbortSignal?.timeout === 'function'
+            ? { signal: AbortSignal.timeout(attemptTimeout) }
+            : {}),
+        };
+        const res = await fetchImpl(
+          `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`,
+          init,
+        );
+        if (!res.ok) { lastErr = `${m} ${res.status} ${sanitizeGeminiError(await res.text())}`; continue; }
+        const body = await res.json();
+        const text = body?.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join('');
+        if (text) return JSON.parse(extractFirstJsonObject(text));
+        lastErr = `${m} empty model reply`;
+      } catch (err) {
+        lastErr = `${m} ${sanitizeGeminiError(err?.message || err)}`;
+      }
     }
     throw new Error(`Gemini call failed: ${lastErr}`);
   };

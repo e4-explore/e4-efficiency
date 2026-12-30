@@ -63,8 +63,10 @@ export async function gradeWithLlm(input, { platform = 'x', llm, samples = 1 } =
   assertPlatform(platform);
   if (!llm || samples <= 1) return gradeOnce(input, { llm });
   const runs = await Promise.all(Array.from({ length: samples }, () => gradeOnce(input, { llm })));
-  runs.sort((a, b) => a.score - b.score);
-  return runs[Math.floor((runs.length - 1) / 2)]; // lower-median on an even count
+  const hybridRuns = runs.filter((r) => r.predictionSource === 'hybrid');
+  const pool = hybridRuns.length > 0 ? hybridRuns : runs;
+  pool.sort((a, b) => a.score - b.score);
+  return pool[Math.floor((pool.length - 1) / 2)]; // lower-median on an even count
 }
 
 // ---- PAID cores (NO license check here) ---------------------------------

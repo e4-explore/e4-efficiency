@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluatePro, optimizePost, gradeWithLlm, verifyLicenseKey } from '../src/index.mjs';
+import { evaluatePro, optimizePost, gradeWithLlm, verifyLicenseKey, fromGeminiKey } from '../src/index.mjs';
 
 // A license signed by the embedded PRODUCTION public key. In real use this comes
 // from POST_SCORER_LICENSE_KEY. If the key is rotated, re-sign with
@@ -130,4 +130,39 @@ test('scoring runs cooler than rewriting (split temperature)', async () => {
 test('optimizePost throws UNLICENSED without a key', async () => {
   delete process.env.POST_SCORER_LICENSE_KEY;
   await assert.rejects(() => optimizePost('draft', { llm: stubLlm }), (e) => e.code === 'UNLICENSED');
+});
+
+test('fromGeminiKey falls through on timeout/network error and sets minimal thinking only on flash-lite models', async () => {
+  const seen = [];
+  const fakeFetch = async (url, init) => {
+    const m = /models\/([^:]+):generateContent/.exec(url)?.[1];
+    const body = JSON.parse(init.body);
+    seen.push({ model: m, thinkingConfig: body.generationConfig.thinkingConfig, hasSignal: Boolean(init.signal) });
+    if (seen.length === 1) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    if (seen.length === 2) return new Response('high demand', { status: 503 });
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const llm = fromGeminiKey('AIzaFakeSecretKey123456', { model: 'gemini-flash-latest', timeoutMs: 250, fetchImpl: fakeFetch });
+  const out = await llm('hello', { temperature: 0.1 });
+  assert.deepEqual(out, { ok: true });
+  assert.equal(seen[0].model, 'gemini-flash-latest');
+  assert.equal(seen[0].thinkingConfig, undefined, 'non-lite model should not send minimal thinkingConfig');
+  assert.equal(seen[0].hasSignal, true, 'fetch receives an AbortSignal timeout');
+  assert.equal(seen[1].model, 'gemini-3.1-flash-lite');
+  assert.deepEqual(seen[1].thinkingConfig, { thinkingLevel: 'minimal' });
+  assert.equal(seen[2].model, 'gemini-3.5-flash-lite');
+  assert.deepEqual(seen[2].thinkingConfig, { thinkingLevel: 'minimal' });
+});
+
+test('gradeWithLlm prefers hybrid samples over transient fallback failures', async () => {
+  let i = 0;
+  const flakyLlm = async () => {
+    if (i++ === 0) throw new Error('transient 503');
+    return { probabilities: { like: 0.25, reply: 0.1 }, hookStrength: 0.8, clarity: 0.8, critique: 'real critique', suggestions: [] };
+  };
+  const r = await gradeWithLlm('a plain test post here', { llm: flakyLlm, samples: 3 });
+  assert.equal(r.predictionSource, 'hybrid');
+  assert.equal(r.critique, 'real critique');
 });
