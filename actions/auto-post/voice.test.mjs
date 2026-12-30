@@ -19,7 +19,8 @@ test('flags the "it\'s not X, it\'s Y" reversal', () => {
 test('flags a rhetorical question answered in the same breath', () => {
   assert.ok(rules('The result? Not what I expected.').includes('rhetorical-qa'));
   assert.ok(rules('Bets load instantly. The best part? It is free.').includes('rhetorical-qa'));
-  // A single real question at the END of the post is allowed, not flagged.
+  // A trailing question is not this rhetorical-qa pattern; lintVoice flags it
+  // separately as `question` because auto-posts stay statements.
   assert.ok(!rules('rebuilt the settings page. what setting do you change first?').includes('rhetorical-qa'));
 });
 
@@ -61,6 +62,12 @@ test('leaves a clean post untouched', () => {
   const clean = 'live odds now refresh every 30s with no page reload';
   assert.equal(stripAiTells(clean), clean);
   assert.equal(lintVoice(clean).length, 0);
+});
+
+test('flags any hashtag and any question', () => {
+  assert.ok(rules('tab bar can float now #design').includes('hashtags'));
+  assert.ok(rules('tab bar can float now. which layout do you use?').includes('question'));
+  assert.ok(!rules('tab bar can float now, so the same nav works as a card').includes('hashtags'));
 });
 
 test('after stripAiTells, the removed tells no longer lint', () => {

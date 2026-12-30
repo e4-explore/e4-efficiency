@@ -84,6 +84,8 @@ of parent order.
 | `zoom-camera` | no | `'true'` | Cinematic camera for interaction recordings: after the showcase interaction lands, the view ease-zooms into the result, holds, then eases back out (FocuSee/Screen Studio look). Rendered live in the page (CSS transform), so it's pixel-sharp with no post-processing. Purely presentational — any trouble degrades to a flat clip. `'false'` = flat recordings. |
 | `max-bundle-images` | no | `'4'` | A push can bundle several distinct changes (e.g. a few small fixes made alongside one main feature); this caps how many get their own image/line in the post, 1-4. Hard-capped at 4 (X's own max images per post). Most pushes are one coherent change and get exactly 1 either way. |
 | `include-commit-link` | no | `'false'` | Append the commit URL to the post. |
+| `skip-invisible-changes` | no | `'true'` | Skip posting for fixes, refactors, docs, chores, and other merges a visitor would not notice. `'false'` restores posting on every merge. |
+| `pick-best-draft` | no | `'true'` | After the editor pass, draft a couple of alternates and keep the best voice-compliant one. The free post-scorer is only a tiebreaker among drafts that already pass the writing rules. No license or extra secret required. |
 | `gemini-model` | no | `''` | Pin a model id; else the fallback chain is used. |
 | `deploy-gate-health-url` | no | `''` | Poll (push-only) until it reports the pushed SHA before screenshotting. |
 | `deploy-gate-sha-json-path` | no | `'.commit'` | jq path to the SHA in the health response. |
@@ -98,7 +100,7 @@ of parent order.
 ## Consumer-side config (optional, committed in the consumer repo)
 
 - `.github/auto-post/cover.png` — static image, used verbatim (highest priority).
-- `.github/auto-post/config.json` — `{ "preview": {...}, "routes": [...], "projectContext": "…", "includeCommitLink": bool }`.
+- `.github/auto-post/config.json` — `{ "preview": {...}, "routes": [...], "projectContext": "…", "includeCommitLink": bool, "skipInvisibleChanges": bool, "pickBestDraft": bool }`.
   A `preview` build/serve makes screenshots match the exact commit (no deployed
   URL needed). `projectContext` is what the project is, so posts orient a
   first-time reader (auto-derived from the repo description + README when

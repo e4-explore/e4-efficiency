@@ -55,6 +55,14 @@ inputs:
     description: 'Append the commit URL to the post text ("true"/"false").'
     required: false
     default: 'false'
+  skip-invisible-changes:
+    description: 'When "true" (default), skip posting for fixes, refactors, docs, chores, and other merges a visitor would not notice. Set "false" to draft a post for every merge, matching the old behavior.'
+    required: false
+    default: 'true'
+  pick-best-draft:
+    description: 'When "true" (default), after the editor pass the poster drafts a couple of alternates and keeps the best voice-compliant one. The free post-scorer is used only as a tiebreaker among drafts that already pass the writing rules. No license or extra secret is required. Set "false" to publish the editor draft as-is.'
+    required: false
+    default: 'true'
   optimize-post:
     description: 'When "true" (default), after the editor pass the draft is scored the way X''s ranking model would score it (via the bundled post-scorer) and, if below the target, iterated higher while staying inside the voice rules. Additive and safe: the editor and publish steps are unchanged, and it self-skips on any trouble. Set "false" to publish the editor''s draft as-is.'
     required: false
@@ -222,6 +230,8 @@ runs:
         ZOOM_CAMERA: ${{ inputs.zoom-camera }}
         MAX_BUNDLE_IMAGES: ${{ inputs.max-bundle-images }}
         INCLUDE_COMMIT_LINK: ${{ inputs.include-commit-link }}
+        SKIP_INVISIBLE_CHANGES: ${{ inputs.skip-invisible-changes }}
+        PICK_BEST_DRAFT: ${{ inputs.pick-best-draft }}
         OPTIMIZE_POST: ${{ inputs.optimize-post }}
         OPTIMIZE_TARGET: ${{ inputs.optimize-target }}
         OPTIMIZE_ITERATIONS: ${{ inputs.optimize-iterations }}

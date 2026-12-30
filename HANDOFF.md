@@ -117,8 +117,9 @@ identity.
 ## Known limits (v2 candidates)
 
 Learns from its own output (rubric + history), not engagement (likes/impressions
-— needs X analytics beyond the free tier). No approval queue, no chore
-filtering, single voice, single X account per repo. Commit batching (multiple
+— needs X analytics beyond the free tier). No approval queue. Invisible
+changes (fixes, refactors, docs, chores) are skipped by default. Single voice,
+single X account per repo. Commit batching (multiple
 distinct changes → multiple images, one post) and interaction video posts
 (drag/reorder/expand/tab/hover captured as an mp4 with a synthetic cursor)
 shipped — see Pipeline above. Video is on by default (`interaction-videos`
