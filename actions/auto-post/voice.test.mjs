@@ -72,6 +72,25 @@ test('short lowercase fragments are on voice', () => {
   assert.ok(lintVoice('Renamed the site to burrow').some((v) => v.rule === 'changelog-opener'));
 });
 
+test('Ethan voice examples pass lint, including one reaction emoji and ellipses', () => {
+  const examples = [
+    'real 2007 vibes coming in. Top 8 ranking. / At this point I am just recreating myspace, but with more flexibility 😂',
+    'good bye panels.... you were always in the way. Hellloooo inline editing',
+    "vibecoding my webflow site so I don't have to pay them 😅",
+    'custom cursors. Say less 👻',
+    'bye mystack... hello burrow 👋\n\nyou can drop movie and book recs there now with your name and a note on why. no bad recommendations please. jk send them all',
+    "Regular headshot wasn't enough apparently... made a 3D head for my about section.\n\nit spins until you hover or tap, then it turns and looks at you 👀",
+  ];
+  for (const text of examples) {
+    assert.equal(lintVoice(text).length, 0, `${text} -> ${JSON.stringify(lintVoice(text))}`);
+    assert.equal(stripAiTells(text), text);
+  }
+  assert.ok(rules('custom cursors 👻👀').includes('emoji'));
+  assert.ok(rules('shipped it 🚀').includes('emoji'));
+  assert.ok(rules('We renamed the button').includes('corporate-we'));
+  assert.ok(rules('Excited to announce the new head').includes('launch-hype'));
+});
+
 test('flags any hashtag and any question', () => {
   assert.ok(rules('tab bar can float now #design').includes('hashtags'));
   assert.ok(rules('tab bar can float now. which layout do you use?').includes('question'));

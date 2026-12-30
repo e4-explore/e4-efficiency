@@ -34,7 +34,7 @@ function capsRatio(text) {
 function invitesReply(text) {
   const hasQuestion = /\?\s*$/m.test(text) || /\?/.test(text);
   const asksOpinion =
-    /\b(what do you think|thoughts|agree\??|am i wrong|change my mind|which (one|would)|how do you|what would you|drop|reply|tell me|your (take|move|pick))\b/i.test(
+    /\b(what do you think|thoughts|agree\??|am i wrong|change my mind|which (one|would)|how do you|what would you|drop a (?:reply|comment|like)|reply below|tell me|your (take|move|pick))\b/i.test(
       text,
     );
   return hasQuestion || asksOpinion;
@@ -86,7 +86,7 @@ export function extractFeatures(input) {
 
     invitesReply: invitesReply(trimmed),
     hasEmDash: /[—–]/.test(trimmed),
-    changelog: /\b(renamed|updated|refactored|we've improved|we improved|bumped)\b/i.test(trimmed),
+    changelog: /\b(updated|refactored|we've improved|we improved|bumped)\b/i.test(trimmed) || /^(Added|Fixed|Updated|Renamed|Improved|Introduced)\b/.test(trimmed),
     newCapability: /\b(now|can|snap|drag|resize|made|built|launch)\b/i.test(trimmed) && !/\b(renamed|updated|refactored)\b/i.test(trimmed),
     specificStatement: trimmed.length >= 12 && !invitesReply(trimmed) && countMatches(trimmed, HASHTAG_RE) === 0 && !/[—–]/.test(trimmed),
     // A leading number or an obvious list opener reads as scannable/thread-y.

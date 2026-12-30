@@ -52,6 +52,12 @@ test('length factor peaks in the ideal band and flags a lever when off', () => {
   assert.equal(lengthFactor(extractFeatures('3D head for the about section')).lever, null);
   assert.equal(lengthFactor(extractFeatures('3d head for the about section')).lever, null);
   assert.equal(lengthFactor(extractFeatures('renamed to burrow')).lever, null);
+  const ethan = "Regular headshot wasn't enough apparently... made a 3D head for my about section.\n\nit spins until you hover or tap, then it turns and looks at you 👀";
+  assert.equal(lengthFactor(extractFeatures(ethan)).lever, null);
+  assert.equal(extractFeatures(ethan).emoji, 1);
+  assert.equal(extractFeatures(ethan).changelog, false);
+  assert.equal(extractFeatures('you can drop movie and book recs there now').invitesReply, false);
+  assert.equal(extractFeatures('bye mystack... hello burrow').capsRatio < 0.6, true);
   assert.equal(lengthFactor(extractFeatures({ text: 'Snap to grid & resize', hasMedia: true, mediaType: 'video' })).lever, null);
   assert.ok(lengthFactor(extractFeatures('x'.repeat(275))).factor < 1);
 });
