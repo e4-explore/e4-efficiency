@@ -39,30 +39,37 @@ export function cleanChangeTitle(raw) {
     .trim();
 }
 
+const PAGE_LABEL = /^(about|home|editor|work|play)$/i;
+
 export function titleToCasualFragment(raw) {
   let title = cleanChangeTitle(raw) || 'visible change';
   const labeled = title.match(/^([^:]{2,40}):\s+(.+)$/);
   if (labeled) {
-    const place = labeled[1].trim().toLowerCase();
-    let rest = labeled[2].trim().toLowerCase();
-    rest = rest
-      .replace(/\binteractive\b/g, '')
-      .replace(/\breplaces the photo\b/g, '')
+    const place = labeled[1].trim();
+    let rest = labeled[2].trim()
+      .replace(/\binteractive\b/ig, '')
+      .replace(/\breplaces the photo\b/ig, '')
       .replace(/\s+/g, ' ')
       .trim();
-    title = `${rest} for the ${place} section`.replace(/\s+/g, ' ').trim();
-  } else {
-    title = title.toLowerCase();
-    title = title
-      .replace(/,?\s*and the site becomes\b/g, '. also renamed to')
-      .replace(/\bthe site becomes\b/g, 'renamed to')
-      .replace(/\s+,/g, ',')
-      .replace(/,\s*\./g, '.')
-      .replace(/\s+/g, ' ')
-      .trim();
+    title = PAGE_LABEL.test(place)
+      ? `${rest} for the ${place.toLowerCase()} section`
+      : rest;
   }
+  title = title
+    .replace(/,?\s*and the site becomes\b/ig, '. also renamed to')
+    .replace(/\bthe site becomes\b/ig, 'renamed to')
+    .replace(/\s+,/g, ',')
+    .replace(/,\s*\./g, '.')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (title && title === title.toUpperCase()) title = title.toLowerCase();
+  else if (/^[A-Z][a-z]/.test(title)) title = title.charAt(0).toLowerCase() + title.slice(1);
   const words = title.split(/\s+/).filter(Boolean);
-  if (words.length > 12) title = words.slice(0, 12).join(' ');
+  if (words.length > 12) {
+    const clause = title.split(/,| and /)[0].trim();
+    const clauseWords = clause.split(/\s+/).filter(Boolean);
+    title = clauseWords.length >= 2 && clauseWords.length <= 12 ? clause : words.slice(0, 12).join(' ');
+  }
   return title.replace(/[.]+$/, '');
 }
 

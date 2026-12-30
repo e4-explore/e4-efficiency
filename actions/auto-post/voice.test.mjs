@@ -66,6 +66,7 @@ test('leaves a clean post untouched', () => {
 
 test('short lowercase fragments are on voice', () => {
   assert.equal(lintVoice('3D head for the about section').length, 0);
+  assert.equal(lintVoice('3d head for the about section').length, 0);
   assert.equal(lintVoice('renamed to burrow').length, 0);
   assert.equal(lintVoice('book recs with a note. also renamed mystack to burrow').length, 0);
   assert.ok(lintVoice('Renamed the site to burrow').some((v) => v.rule === 'changelog-opener'));
