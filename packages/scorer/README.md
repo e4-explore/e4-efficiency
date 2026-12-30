@@ -28,7 +28,8 @@ The weights that matter (all from `param.rs`):
 - **Copy-link share `+20`** and **a reply on your original from a mutual `+20`**
   (`reply 5` + `bidiFollowReplyBoost 15`) are the two biggest positives on X.
   The free grade no longer treats a missing question as a defect, and it marks
-  down bait questions, hashtags, emoji, and em dashes.
+  down bait questions, hashtags, em dashes, and changelog phrasing. Emoji is
+  neutral. Media, especially video, and a new capability raise the score.
 - **Quote / reply / share-via-DM `+5`**, **follow-from-post `+4`**, share-button
   `+2`, repost `+1`.
 - A **like is only `+0.5`**, a post-click `+0.4`, a link-open `+0.2`.

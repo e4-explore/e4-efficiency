@@ -62,6 +62,16 @@ export function featurePriors(f) {
     followAuthor += 0.0006;
     notDwelled -= 0.08;
   }
+  if (f.newCapability) {
+    shareViaCopyLink += 0.001;
+    followAuthor += 0.0005;
+    like += 0.01;
+  }
+  if (f.changelog) {
+    like = Math.max(0, like - 0.01);
+    shareViaCopyLink = Math.max(0, shareViaCopyLink - 0.0006);
+    notInterested += 0.0002;
+  }
   if (f.invitesReply) {
     like = Math.max(0, like - 0.008);
     shareViaCopyLink = Math.max(0, shareViaCopyLink - 0.0005);
@@ -71,11 +81,12 @@ export function featurePriors(f) {
   // Media raises the click/expand/watch actions and gives people something to
   // dwell on (fewer scroll-pasts).
   if (f.hasMedia) {
-    like += 0.015;
-    click += 0.02;
-    notDwelled -= 0.08;
+    like += f.mediaType === 'video' ? 0.03 : 0.02;
+    click += 0.025;
+    shareViaCopyLink += f.mediaType === 'video' ? 0.0008 : 0.0004;
+    notDwelled -= 0.1;
     if (f.mediaType === 'image') photoExpand += 0.015;
-    if (f.mediaType === 'video') { videoOpen += 0.02; vqv += 0.015; }
+    if (f.mediaType === 'video') { videoOpen += 0.03; vqv += 0.02; }
   }
   // A concrete, reference-quality post (a real number, a how/why, a scannable
   // list) is what a stranger copy-links or DMs to a friend — the single biggest
@@ -88,7 +99,7 @@ export function featurePriors(f) {
   }
   // A thin one-liner under-informs and gets scrolled past (the "not dwelled"
   // soft negative), and gives nothing to forward.
-  if (f.length < LENGTH.min) {
+  if (f.length < LENGTH.min && !f.hasMedia) {
     notDwelled += 0.1;
     shareViaCopyLink = Math.max(0, shareViaCopyLink - 0.0004);
   }
@@ -171,6 +182,10 @@ export function reachMultiplier(f) {
     m *= REACH.emDashPenalty;
     levers.push({ lever: 'em-dash', delta: REACH.emDashPenalty - 1, subscore: 'reach' });
   }
+  if (f.changelog) {
+    m *= REACH.changelogPenalty;
+    levers.push({ lever: 'changelog', delta: REACH.changelogPenalty - 1, subscore: 'clarity' });
+  }
   const extraMentions = Math.max(0, f.mentions - REACH.mentionFreeAllowance);
   if (extraMentions > 0) {
     const pen = REACH.mentionPenaltyPer ** extraMentions;
@@ -198,7 +213,8 @@ export function reachMultiplier(f) {
 export function lengthFactor(f) {
   const n = f.length;
   if (n >= LENGTH.idealLow && n <= LENGTH.idealHigh) return { factor: 1, lever: null };
-  if (n < LENGTH.min) return { factor: 0.82, lever: 'length-thin' };
+  if (n < LENGTH.min && !f.hasMedia) return { factor: 0.82, lever: 'length-thin' };
+  if (n < LENGTH.min && f.hasMedia) return { factor: 1, lever: null };
   if (n < LENGTH.idealLow) {
     const t = (n - LENGTH.min) / (LENGTH.idealLow - LENGTH.min);
     return { factor: 0.9 + 0.1 * t, lever: null };

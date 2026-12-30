@@ -49,6 +49,7 @@ test('any hashtag penalizes reach and carry a count', () => {
 test('length factor peaks in the ideal band and flags a lever when off', () => {
   assert.equal(lengthFactor(extractFeatures('x'.repeat(120))).factor, 1);
   assert.equal(lengthFactor(extractFeatures('short')).lever, 'length-thin');
+  assert.equal(lengthFactor(extractFeatures({ text: 'Snap to grid & resize', hasMedia: true, mediaType: 'video' })).lever, null);
   assert.ok(lengthFactor(extractFeatures('x'.repeat(275))).factor < 1);
 });
 
@@ -59,15 +60,26 @@ test('a plain statement does not rank below the same line with a bait question',
   assert.ok(flat.score >= baity.score, `statement ${flat.score} should be >= bait ${baity.score}`);
 });
 
-test('a hashtag or emoji lowers the score', async () => {
+test('a hashtag or em dash lowers the score, and emoji stays neutral', async () => {
   const statement = 'Tab bar can float now, so the same nav works as a rounded card or full-bleed.';
   const base = await evaluate({ text: statement, hasMedia: true, mediaType: 'image' });
   const tagged = await evaluate({ text: `${statement} #design`, hasMedia: true, mediaType: 'image' });
   const emoji = await evaluate({ text: `${statement} 📱`, hasMedia: true, mediaType: 'image' });
   const dashed = await evaluate({ text: 'Tab bar can float now — the same nav works as a rounded card or full-bleed.', hasMedia: true, mediaType: 'image' });
   assert.ok(tagged.score < base.score);
-  assert.ok(emoji.score < base.score);
+  assert.equal(emoji.score, base.score);
   assert.ok(dashed.score < base.score);
+});
+
+test('video and a new capability beat a changelog line, and text-only scores lower', async () => {
+  const caption = 'I made the tab bar float, so the same nav can sit as a rounded card or run edge to edge.';
+  const video = await evaluate({ text: caption, hasMedia: true, mediaType: 'video' });
+  const image = await evaluate({ text: caption, hasMedia: true, mediaType: 'image' });
+  const textOnly = await evaluate({ text: caption, hasMedia: false, mediaType: null });
+  const changelog = await evaluate({ text: 'Updated the tab bar layout.', hasMedia: true, mediaType: 'image' });
+  assert.ok(video.score > image.score);
+  assert.ok(image.score > textOnly.score);
+  assert.ok(image.score > changelog.score);
 });
 
 test('negative-feedback probability drags net expected value down', () => {

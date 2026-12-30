@@ -125,9 +125,9 @@ export const REACH = {
   // out-of-network visibility filters). Mild, and not in param.rs — a heuristic.
   bodyLinkPenalty: 0.9, // ×0.9 when the post body contains an external link.
 
-  // Native media lifts the chance of the clicks/dwell the model rewards.
-  mediaBoost: 1.08, // ×1.08 when media is attached.
-  videoBoost: 1.12, // ×1.12 for video specifically (higher dwell/watch ceiling).
+  // Media, especially video, is what Ethan's stronger build posts had.
+  mediaBoost: 1.18,
+  videoBoost: 1.32,
 
   // Any hashtag counts against a post. Ethan's writing rules ban them.
   hashtagPenaltyPer: 0.9, // multiplied once per hashtag.
@@ -140,10 +140,11 @@ export const REACH = {
   // ALL-CAPS SHOUTING and !!!/??? runs are low-quality signals.
   shoutPenalty: 0.94,
 
-  // Any emoji counts against a post. Ethan's writing rules ban them.
-  emojiSpamPenalty: 0.9, // applied when emoji count exceeds emojiSpamThreshold.
-  emojiSpamThreshold: 0,
+  // Emoji showed no measurable harm in Ethan's post data, so the penalty is neutral.
+  emojiSpamPenalty: 1,
+  emojiSpamThreshold: 99,
   emDashPenalty: 0.9,
+  changelogPenalty: 0.82,
 
   // Floor so no single content choice can zero out the score entirely.
   floor: 0.6,

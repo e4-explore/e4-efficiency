@@ -28,6 +28,8 @@ mkdir -p "$WORKFLOW_DIR" "$SCRIPT_DIR"
 
 cp "$SKILL_DIR/templates/auto-post.yml"       "$WORKFLOW_DIR/auto-post.yml"
 cp "$SKILL_DIR/templates/post.mjs"            "$SCRIPT_DIR/post.mjs"
+cp "$SKILL_DIR/templates/batch.mjs"           "$SCRIPT_DIR/batch.mjs"
+cp "$SKILL_DIR/templates/schedule.mjs"        "$SCRIPT_DIR/schedule.mjs"
 cp "$SKILL_DIR/templates/package.json"        "$SCRIPT_DIR/package.json"
 cp "$SKILL_DIR/templates/config.example.json" "$SCRIPT_DIR/config.example.json"
 

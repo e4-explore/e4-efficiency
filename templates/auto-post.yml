@@ -176,6 +176,8 @@ jobs:
           # Skip fixes, refactors, docs, and other merges a visitor would not
           # notice. On by default; set SKIP_INVISIBLE_CHANGES=false to post every merge.
           SKIP_INVISIBLE_CHANGES: ${{ vars.SKIP_INVISIBLE_CHANGES }}
+          # Opt-in weekly batching. Leave unset to keep posting on every merge.
+          BATCH_POSTS: ${{ vars.BATCH_POSTS }}
           # Draft a couple of alternates and keep the best voice-compliant one.
           # On by default; set PICK_BEST_DRAFT=false to publish the editor draft as-is.
           PICK_BEST_DRAFT: ${{ vars.PICK_BEST_DRAFT }}

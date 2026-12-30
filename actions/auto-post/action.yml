@@ -59,6 +59,10 @@ inputs:
     description: 'When "true" (default), skip posting for fixes, refactors, docs, chores, and other merges a visitor would not notice. Set "false" to draft a post for every merge, matching the old behavior.'
     required: false
     default: 'true'
+  batch-posts:
+    description: 'When "true", do not post on every merge. A weekly schedule or a manual run looks at merges since the last post and publishes the single most marketable change, or skips. Default "false" keeps the current per-merge behavior so existing caller workflows do not change.'
+    required: false
+    default: 'false'
   pick-best-draft:
     description: 'When "true" (default), after the editor pass the poster drafts a couple of alternates and keeps the best voice-compliant one. The free post-scorer is used only as a tiebreaker among drafts that already pass the writing rules. No license or extra secret is required. Set "false" to publish the editor draft as-is.'
     required: false
@@ -231,6 +235,7 @@ runs:
         MAX_BUNDLE_IMAGES: ${{ inputs.max-bundle-images }}
         INCLUDE_COMMIT_LINK: ${{ inputs.include-commit-link }}
         SKIP_INVISIBLE_CHANGES: ${{ inputs.skip-invisible-changes }}
+        BATCH_POSTS: ${{ inputs.batch-posts }}
         PICK_BEST_DRAFT: ${{ inputs.pick-best-draft }}
         OPTIMIZE_POST: ${{ inputs.optimize-post }}
         OPTIMIZE_TARGET: ${{ inputs.optimize-target }}
