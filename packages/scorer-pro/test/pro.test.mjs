@@ -54,7 +54,7 @@ test('optimizer keeps trying after a non-improving rewrite (patience)', async ()
       // miss and never reached the winning draft.
       return { post_text: n === 1 ? `marketing update ${'x'.repeat(240)}` : strong, rationale: 'r' };
     }
-    return { probabilities: { like: 0.2, reply: 0.1 }, hookStrength: 0.7, clarity: 0.7, critique: 'weak', suggestions: [] };
+    return { probabilities: { like: 0.05, reply: 0.02 }, hookStrength: 0.4, clarity: 0.4, critique: 'weak', suggestions: [] };
   };
   const r = await optimizePost(
     { text: 'we shipped onboarding improvements today', hasMedia: false, mediaType: null },

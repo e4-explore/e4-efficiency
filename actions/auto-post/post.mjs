@@ -89,30 +89,30 @@ const geminiWaitBudget = { remainingMs: GEMINI_WAIT_BUDGET_MS };
 
 const RUBRIC = `
 What a good post is:
-- One idea: what a visitor can now see or do, and why that is worth knowing.
-- Lead with the visible change or the user benefit, in plain words.
-- Specifics beat generic phrasing. Name the screen, control, or behavior.
-- Sound like a designer sharing work, not like release notes or a commit summary.
+- Short, casual, easy to skim. Fragments are fine. Full explanatory sentences are not the goal.
+- Aim for 2 to 12 words when the change can be named that briefly.
+- Lowercase is fine. No marketing tone.
+- Name the visible change. Skip the why-speech.
 - Only claim what actually shipped. Do not invent numbers, motives, or outcomes.
-- If a screenshot or clip is attached, let the media show the UI. The text still has to stand alone for someone who has not opened the image.
+- If a screenshot or clip is attached, let the media show the UI.
 - Stay different from recent posts in the actual detail, not by shuffling the first word.
 `.trim();
 
 const POST_EXAMPLES = `
 Good posts (match this bar):
-- "I made the tab bar float, so the same nav can sit as a rounded card or run edge to edge."
-- "Multi-leg picks now sit in a betslip, so I can follow each leg down the card."
-- "I added a one-line note to every free score, so the biggest weak spot is visible without upgrading."
-- "Create App is the setup button in my component library. Starting a project from the catalog is one click."
+- "book recs with a note. also renamed mystack to burrow"
+- "renamed to burrow"
+- "3D head for the about section"
+- "records slide out of the sleeve"
+- "tab bar can float"
 
 Bad posts (do not write like this):
+- "Visitors can now recommend a film with a note, and the site is now called burrow."
+- "I made the About photo an interactive 3D head so visitors can spin it."
 - "We renamed the Storybook setup button to 'Create App' so it's easier to spin up a new project."
 - "The stats header now reads 'Soccer Bet Record' to reflect broader coverage beyond the World Cup."
 - "Internal branch merge to keep the codebase synchronized, with no user-facing changes."
-- "Bumped Gemini's maxOutputTokens to 8192 to stop reasoning tokens from truncating our auto-post JSON."
-- "Icons in the Ledger theme use Carbon Design System glyphs to match its structured, technical layout."
 - "Glassmorphism is an accessibility nightmare... Are frosted cards ever worth breaking contrast standards?"
-- "CLI setup comments list the --theme flag... Do you prefer passing themes in CLI flags or setting them in config files?"
 `.trim();
 
 function buildVoice(includeCommitLink) {
@@ -121,13 +121,12 @@ function buildVoice(includeCommitLink) {
     : '- Under 280 characters total.';
   return `
 Voice rules (follow strictly):
-- One idea only: what changed and why someone looking at the product would care.
-- Write in first person, with the reason you built it. "I made the tab bar float, so the same nav can sit as a rounded card or run edge to edge."
-- Lead with the visible change or the user benefit. Plain words. Specific names over vague claims ("improved performance").
-- Write like a designer sharing work. Casual, direct, no release-note cadence.
-- Never open with a changelog verb: no "Added/Fixed/Updated/Renamed/Improved/Introduced X". Never "We renamed X so Y". Never "X now does Y to reflect Z".
+- One idea only. Short, casual, easy to skim. Fragments are fine.
+- Aim for 2 to 12 words when possible. Lowercase is allowed.
+- Write how a builder posts on X: "3D head for the about section", "renamed to burrow", "book recs with a note. also renamed mystack to burrow".
+- Do not write full explanatory sentences. No "now", no "visitors can", no "is now called", no "I made".
+- Never open with a title-case changelog verb like "Added" or "Fixed". Lowercase "renamed to burrow" is fine.
 - Always name the exact screen recording or screenshot to attach. Prefer a short clip when the change is an interaction.
-- Assume the reader has never heard of this project. Give just enough that the post stands alone. Do not prefix with "In [Product],".
 - Only claim what actually shipped. If the commit message, PR, or diff does not support a detail, leave it out.
 - If the change is a fix, refactor, docs edit, chore, or anything a visitor would not notice, it should not be posted at all.
 
@@ -229,8 +228,8 @@ export function lintVoice(text) {
   const t = String(text || '');
   const first = (t.split('\n').find((l) => l.trim()) || '').trim();
   const violations = [];
-  // Banned changelog opener ("Added/Fixed/Updated X…") — voice leads with the idea.
-  if (/^(added|fixed|updated|renamed|improved|introduced|refactored|removed|changed|shipped|created|implemented)\b/i.test(first)) {
+  // Title-case release-note openers only. Lowercase fragments like "renamed to burrow" are the voice.
+  if (/^(Added|Fixed|Updated|Renamed|Improved|Introduced|Refactored|Removed|Changed|Shipped|Created|Implemented)\b/.test(first)) {
     violations.push({ rule: 'changelog-opener', detail: first.slice(0, 40) });
   }
   // Cheap reply-farming phrases (clickbait) — a genuine question is fine, these aren't.
@@ -359,8 +358,8 @@ export function pickBestDraft(candidates, evaluations = []) {
     if (a.disqualified !== b.disqualified) return a.disqualified ? 1 : -1;
     if (a.lintCount !== b.lintCount) return a.lintCount - b.lintCount;
     if (a.issueCount !== b.issueCount) return a.issueCount - b.issueCount;
-    const aLen = a.length >= 40 && a.length <= 200 ? 0 : 1;
-    const bLen = b.length >= 40 && b.length <= 200 ? 0 : 1;
+    const aLen = a.length >= 8 && a.length <= 80 ? 0 : 1;
+    const bLen = b.length >= 8 && b.length <= 80 ? 0 : 1;
     if (aLen !== bLen) return aLen - bLen;
     return b.score - a.score;
   });
@@ -2585,7 +2584,7 @@ Return ONLY a JSON object matching this exact schema (no prose):
 {
   "changes": [
     {
-      "clause": string,           // this ONE change's post text, first person, following the voice rules and examples above
+      "clause": string,           // this ONE change's post text: short, casual, fragment ok, following the voice rules and examples above
       "attach": string,           // the exact screen recording or screenshot to attach, e.g. "clip of the tab bar switching between floating and full-bleed"
       "files": string[]${wantRoutes ? ',' : ''}  // subset of "Files changed" that this specific change corresponds to
 ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most likely to visually showcase THIS change,
@@ -2855,14 +2854,14 @@ Return ONLY JSON: { "candidates": string[] }`,
           console.log(`Picked draft ${best.index + 1}/${candidates.length} (lint ${best.lintCount}, scorer issues ${best.issueCount}, score ${best.score}).`);
           postText = best.text;
         }
-        const thin = postText.length < 40 || postText.length > 280 || lintVoice(postText).length > 0;
+        const thin = postText.length < 8 || postText.length > 280 || lintVoice(postText).length > 0;
         if (thin) {
           const redraft = await gemini([{
             text: `${VOICE}
 
 ${POST_EXAMPLES}
 
-The draft below is too thin, too long, or breaks a voice rule. Rewrite it as one plain statement of what shipped and why a visitor would care. No question, hashtag, emoji, or hype.
+The draft below is too thin, too long, or breaks a voice rule. Rewrite it as a short casual fragment of what shipped. 2 to 12 words. Lowercase ok. No question, hashtag, emoji, or hype.
 
 DRAFT: ${postText}
 COMMIT MESSAGE: ${commitMessage}

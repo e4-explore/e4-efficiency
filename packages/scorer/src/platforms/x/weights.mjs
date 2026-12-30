@@ -209,8 +209,8 @@ export const RETRIEVAL = {
 // Long enough to say something, short enough to read at a glance. Very short
 // under-informs; near the 280 limit reads as crammed. A soft bell, not a rule.
 export const LENGTH = {
-  min: 40, // below this, penalize for being too thin.
-  idealLow: 70,
+  min: 8, // short casual fragments are the voice; only tiny stubs are thin.
+  idealLow: 12,
   idealHigh: 200,
   max: 280, // X's classic limit for a single post.
 };
