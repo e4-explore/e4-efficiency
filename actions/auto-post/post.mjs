@@ -48,7 +48,7 @@ import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { decide as decideSchedule } from './schedule.mjs';
-import { pickBatchCandidate } from './batch.mjs';
+import { applyLlmRanks, buildRankPrompt, pickBatchCandidate } from './batch.mjs';
 import {
   buildDraftIssueBody,
   createDraftIssue,
@@ -309,14 +309,14 @@ export function looksLikeUiPath(filename) {
 // means the caller can skip without asking Gemini. A UI file in the diff keeps
 // this from skipping a real product change just because the commit title says
 // "fix".
-export function classifyChangeVisibility({ message = '', files = [], prTitle = '' } = {}) {
+export function classifyChangeVisibility({ message = '', files = [], prTitle = '', honorSkipPost = true } = {}) {
   const subject = String(message || '').split('\n')[0].trim();
   const title = String(prTitle || '').trim();
   const paths = (Array.isArray(files) ? files : []).map(filePath).filter(Boolean);
   const uiFiles = paths.filter(looksLikeUiPath);
   const allInvisible = paths.length > 0 && paths.every(isInvisiblePath);
 
-  if (/\[skip post\]/i.test(subject) || /\[skip post\]/i.test(title)) {
+  if (honorSkipPost && (/\[skip post\]/i.test(subject) || /\[skip post\]/i.test(title))) {
     return { skip: true, confident: true, reason: 'commit opted out with [skip post]' };
   }
   if (allInvisible) {
@@ -2282,36 +2282,84 @@ async function main() {
     ]);
     const last = latestPick({ history: historyAll, issues: draftIssues })
       || [...historyAll].reverse().find((h) => h && (h.posted_at || h.sha));
-    const listRes = await fetch(
-      `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits?sha=${GITHUB_SHA}&per_page=30`,
-      { headers: ghHeaders },
-    );
-    if (!listRes.ok) throw new Error(`GitHub commit list failed: ${listRes.status}`);
-    const listed = await listRes.json();
+    const listed = [];
+    const COMMIT_CAP = 200;
+    let reachedLastPick = false;
+    for (let page = 1; page <= 5 && listed.length < COMMIT_CAP && !reachedLastPick; page++) {
+      const listRes = await fetch(
+        `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits?sha=${GITHUB_SHA}&per_page=100&page=${page}`,
+        { headers: ghHeaders },
+      );
+      if (!listRes.ok) throw new Error(`GitHub commit list failed: ${listRes.status}`);
+      const batch = await listRes.json();
+      if (!Array.isArray(batch) || !batch.length) break;
+      for (const item of batch) {
+        if (last?.sha && item.sha === last.sha) {
+          reachedLastPick = true;
+          break;
+        }
+        listed.push(item);
+        if (listed.length >= COMMIT_CAP) break;
+      }
+      if (batch.length < 100) break;
+    }
     const candidates = [];
-    for (const item of Array.isArray(listed) ? listed : []) {
-      if (last?.sha && item.sha === last.sha) break;
+    for (const item of listed) {
       if (drafted.has(item.sha)) continue;
       const detailRes = await fetch(
         `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${item.sha}`,
         { headers: ghHeaders },
       );
       const detail = detailRes.ok ? await detailRes.json() : { files: [] };
+      let prTitle = '';
+      let prBody = '';
+      try {
+        const prRes = await fetch(
+          `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${item.sha}/pulls`,
+          { headers: ghHeaders },
+        );
+        if (prRes.ok) {
+          const prs = await prRes.json();
+          if (Array.isArray(prs) && prs.length) {
+            prTitle = prs[0].title ?? '';
+            prBody = (prs[0].body ?? '').slice(0, 1500);
+          }
+        }
+      } catch (err) {
+        console.warn(`PR lookup failed for ${item.sha}: ${err.message}`);
+      }
       candidates.push({
         sha: item.sha,
         message: item.commit?.message ?? '',
         date: item.commit?.author?.date ?? '',
         files: detail.files ?? [],
+        prTitle,
+        prBody,
       });
     }
-    const decision = pickBatchCandidate(candidates, { lastPostedAt: last?.at || last?.posted_at });
+    let rankedCandidates = candidates;
+    if (HAS_GEMINI && candidates.length) {
+      try {
+        const llm = await gemini([{ text: buildRankPrompt(candidates) }]);
+        rankedCandidates = applyLlmRanks(candidates, llm.ranks || llm.candidates || []);
+        console.log('Ranked batch candidates with Gemini.');
+      } catch (err) {
+        console.warn(`Gemini ranking failed (${err.message}); using the fallback ranker.`);
+      }
+    }
+    const decision = pickBatchCandidate(rankedCandidates, { lastPostedAt: last?.at || last?.posted_at });
+    if (Array.isArray(decision.ranked)) {
+      for (const row of decision.ranked) {
+        console.log(`Rank ${row.rank} demo ${row.demo}: ${(row.prTitle || row.message || '').split('\n')[0]} — ${row.reason || ''}`);
+      }
+    }
     if (!decision.pick) {
       skipBatch(decision.reason || 'nothing worth posting this week');
       return;
     }
     activeSha = decision.pick.sha;
     activeBeforeSha = last?.sha || '';
-    console.log(`Batch pick: ${decision.pick.sha} rank ${decision.pick.rank} — ${(decision.pick.message || '').split('\n')[0]}`);
+    console.log(`Batch pick: ${decision.pick.sha} rank ${decision.pick.rank} — ${(decision.pick.prTitle || decision.pick.message || '').split('\n')[0]} (${decision.pick.reason || 'no reason'})`);
   }
 
   const commitRes = await fetch(
@@ -2455,6 +2503,7 @@ async function main() {
       message: commitMessage,
       files,
       prTitle: pr?.title || '',
+      honorSkipPost: !DRAFT_MODE,
     });
     if (visibility.confident && visibility.skip) {
       await skipIfInvisible(visibility.reason);
@@ -2578,9 +2627,13 @@ ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most lik
         clause: templateDraftPost({
           message: commitMessage,
           prTitle: pr?.title || '',
-          projectContext,
         }),
-        attach: templateAttachNote({ message: commitMessage, files }),
+        attach: templateAttachNote({
+          message: commitMessage,
+          prTitle: pr?.title || '',
+          prBody: pr?.body || '',
+          files,
+        }),
       }],
     };
   } else {

@@ -160,7 +160,9 @@ true net range instead of relying on parent order.
 
 **Landing the workflow without it posting about its own install commit:** put
 `[skip post]` in that commit's message (the `if:` guard above skips only that
-commit; `[skip post]` also works as a permanent per-commit opt-out).
+commit; `[skip post]` also works as a permanent per-commit opt-out in auto-post
+mode). Draft mode ignores `[skip post]`, because drafting is free and each
+draft is reviewed.
 
 **Preview before going live:** trigger the workflow manually with
 `dry-run: true` — it drafts the post and screenshots the site but does not

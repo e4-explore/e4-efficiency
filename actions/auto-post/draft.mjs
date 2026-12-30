@@ -28,32 +28,49 @@ export function isXApiUrl(url) {
   }
 }
 
-export function templateDraftPost({ message = '', prTitle = '', projectContext = '' } = {}) {
-  const raw = String(prTitle || message || '').split('\n')[0].trim();
-  const subject = raw
-    .replace(/^(feat|fix|chore|docs|refactor|perf|style|test|ci|build)(\(.+\))?!?:\s*/i, '')
+export function cleanChangeTitle(raw) {
+  return String(raw || '')
+    .split('\n')[0]
     .replace(/\[skip post\]/ig, '')
-    .trim() || 'a visible product change';
-  const idea = subject.charAt(0).toLowerCase() + subject.slice(1);
-  const context = String(projectContext || '').trim();
-  const text = context
-    ? `I made ${idea}. ${context.split(/(?<=\.)\s/)[0]}`.replace(/\s+/g, ' ').trim()
-    : `I made ${idea}.`;
+    .replace(/\(#\d+\)/g, '')
+    .replace(/#\d+\b/g, '')
+    .replace(/^(feat|fix|fixes|chore|docs|refactor|perf|style|test|ci|build)(\(.+\))?!?:\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function titleToPlainSentence(raw) {
+  let title = cleanChangeTitle(raw) || 'A visible product change';
+  const labeled = title.match(/^([^:]{2,40}):\s+(.+)$/);
+  if (labeled) {
+    const place = labeled[1].trim();
+    const rest = labeled[2].trim();
+    title = `${rest.charAt(0).toUpperCase()}${rest.slice(1)} on ${place}`;
+  }
+  title = title.charAt(0).toUpperCase() + title.slice(1);
+  if (!/[.!?]$/.test(title)) title += '.';
+  return title;
+}
+
+export function templateDraftPost({ message = '', prTitle = '' } = {}) {
+  const text = titleToPlainSentence(prTitle || message);
   return text.length <= 280 ? text : `${text.slice(0, 277).trim()}...`;
 }
 
-export function templateAttachNote({ message = '', files = [] } = {}) {
-  const subject = String(message || '').split('\n')[0];
-  const interaction = /\b(drag|drop|snap|resize|reorder|expand|tab|hover|toggle|switch)\b/i.test(subject);
+export function templateAttachNote({ message = '', prTitle = '', prBody = '', files = [] } = {}) {
+  const subject = titleToPlainSentence(prTitle || message).replace(/[.!?]$/, '') || 'the change';
+  const text = `${subject}\n${prBody || ''}`;
+  const interaction = /\b(drag|drop|snap|resize|reorder|expand|hover|slide|spin|tap|recommend)\b/i.test(text);
+  const phrase = subject.charAt(0).toLowerCase() + subject.slice(1);
   if (interaction) {
-    return `Short screen recording of the interaction: ${subject || 'the change'}.`;
+    return `Short screen recording of ${phrase}.`;
   }
   const ui = (Array.isArray(files) ? files : [])
     .map((f) => String(f.filename || f || ''))
-    .find((p) => /\.(tsx?|jsx?|vue|svelte|css|html)$/i.test(p));
+    .find((p) => /\.(tsx|jsx|vue|svelte|css|html)$/i.test(p) || /(^|\/)(components|app|pages|src\/ui)\//i.test(p));
   return ui
-    ? `Screenshot of the updated screen that shows ${subject || ui}.`
-    : `Screenshot or short screen recording of ${subject || 'the change'}.`;
+    ? `Screenshot of the updated screen for ${phrase}.`
+    : `Screenshot or short screen recording of ${phrase}.`;
 }
 
 export function draftIssueTitle(postText) {

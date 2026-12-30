@@ -52,6 +52,7 @@ jobs:
 
 **Suppress a single commit's post** with `[skip post]` in its message — handy
 for the commit that installs this workflow, so it doesn't post about itself.
+Draft mode ignores `[skip post]`, because drafting is free and every draft is reviewed. Auto-post mode still honors it.
 
 **Turn on weekly batching:** set `batch-posts: 'true'` on the action, and add a Saturday schedule plus a manual dispatch to the caller workflow. Batched runs default to **draft mode** (a GitHub issue with a tap-to-post link). Set `mode: auto` if you still want the Saturday run to publish through the X API.
 
@@ -70,7 +71,7 @@ Leave `batch-posts` unset and `mode` unset to keep posting on every merge throug
 
 ### Draft mode (tap to post, no X API)
 
-Draft mode never calls the X API, including reads, and does not need X secrets. It skips screenshots, recordings, and media upload. The Saturday or manual run picks one change, writes the post, and opens a GitHub issue labeled `x-draft` with the post text, character count, a tap-to-post link, what to attach, and which merge or PR it is about. Gemini still writes the post when `GEMINI_API_KEY` is set. If that secret is missing, the issue uses a simple template and says so.
+Draft mode never calls the X API, including reads, and does not need X secrets. It skips screenshots, recordings, and media upload. The Saturday or manual run looks at every merge since the last pick (paginated, capped at 200), ranks them, writes the post, and opens a GitHub issue labeled `x-draft` with the post text, character count, a tap-to-post link, what to attach, and which merge or PR it is about. When `GEMINI_API_KEY` is set, Gemini ranks the candidates from each PR title, body, and file list, then writes the post. If that secret is missing, a fallback ranker and a simple template draft are used, and the issue says so. Draft mode ignores `[skip post]`. Auto-post mode still skips those commits.
 
 Copy-paste caller workflow:
 

@@ -12,6 +12,7 @@ import {
   listDraftIssues,
   parseShaMarker,
   resolvePostMode,
+  templateAttachNote,
   templateDraftPost,
 } from './draft.mjs';
 
@@ -70,6 +71,30 @@ test('missing Gemini key is called out in the issue body', () => {
   });
   assert.match(body, /GEMINI_API_KEY was missing/);
   assert.match(body, /simple template/);
+});
+
+test('template draft is a plain sentence without repo blurb, skip tag, or PR number', () => {
+  const text = templateDraftPost({
+    message: "Record player fixes, a smoother editor, and burrow on the homepage's TV (#36) [skip post]",
+    prTitle: "Record player fixes, a smoother editor, and burrow on the homepage's TV",
+    projectContext: 'Customizable personal page where anyone can curate things.',
+  });
+  assert.equal(text.startsWith('I made '), false);
+  assert.equal(/\[skip post\]/i.test(text), false);
+  assert.equal(/#\d+/.test(text), false);
+  assert.equal(/customizable personal page/i.test(text), false);
+  assert.match(text, /\.$/);
+
+  const labeled = templateDraftPost({ prTitle: 'About: interactive 3D head replaces the photo [skip post]' });
+  assert.equal(labeled, 'Interactive 3D head replaces the photo on About.');
+
+  const attach = templateAttachNote({
+    message: 'Home: work toggle matches the role dropdown size [skip post] (#27)',
+    prTitle: 'Home: work toggle matches the role dropdown size [skip post]',
+    files: [{ filename: 'components/home/work-section.tsx' }],
+  });
+  assert.equal(/\[skip post\]/i.test(attach), false);
+  assert.equal(/#\d+/.test(attach), false);
 });
 
 test('draft issue creation talks only to GitHub, never the X API', async () => {
