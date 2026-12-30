@@ -75,20 +75,31 @@ const GEMINI_WAIT_BUDGET_MS = 240_000;
 const geminiWaitBudget = { remainingMs: GEMINI_WAIT_BUDGET_MS };
 
 const RUBRIC = `
-Engagement rubric (what makes a post worth reading):
-- One idea per change: the change plus why it matters, in a single natural sentence.
-- The "why" is real product value a stranger can feel ("MLS bets are in now"), never a restatement of the change ("to reflect broader coverage"), and never just the internal mechanism or the name of the library/system/theme used ("uses Carbon icons"). If the change is conceptual or visual, say what it now lets a user do or feel, not which system powers it.
-- Lead with the idea or the payoff, not the act of shipping. The first line has to earn the read on its own; a reader who doesn't know the product should still get why this is interesting.
-- A genuine take or an honest question can lift a post from informative to engaging, but only when it's TRUE to the change and something a real builder would actually say. It has to be earned by the substance, never manufactured, never clickbait or reply-bait. No honest take to make? Ship the clean statement.
-- Concrete beats abstract: name the thing ("live odds now refresh every 30s"), never "improved performance".
-- Earn the cold read. Most reach is out-of-network (people who don't follow you, with zero context), and X taxes out-of-network posts by 25%. What beats that tax is an ORIGINAL a stranger will reply to, quote, DM, or copy the link to send a friend. On the real published weights a copy-link share and a reply on your original from a mutual are the two biggest signals (+20 each); a like is +0.5 and a profile visit is worth 0, so write to be forwarded and replied to, not liked.
-- Forward-worthy beats clever: a concrete, specific detail (a real number, a before/after, a crisp how or why) is what a stranger sends to a friend or quotes with a comment. If it isn't worth forwarding, it isn't scoring.
-- State it as a fact about the product, not a narrated action: "the 'Create App' button makes it faster to spin up a new project", not "We renamed the setup button to 'Create App' so it's easier to spin up a new project".
-- Sound like a person, not a changelog or a press release. Casual and direct beats stiff and formal.
-- Be genuinely different from your recent posts, not just reworded. X's diversity rerank and author-diversity decay both down-rank a feed full of your near-identical updates, so vary the angle and the framing (and the visual), not only the first word.
-- When a push bundles several distinct changes: each gets its own line, ordered
-  most user-facing first, no connective narration ("also", "plus", "additionally")
-  between them. Every line stands alone, same rules as a single post.
+What a good post is:
+- One idea: what a visitor can now see or do, and why that is worth knowing.
+- Lead with the visible change or the user benefit, in plain words.
+- Specifics beat generic phrasing. Name the screen, control, or behavior.
+- Sound like a designer sharing work, not like release notes or a commit summary.
+- Only claim what actually shipped. Do not invent numbers, motives, or outcomes.
+- If a screenshot or clip is attached, let the media show the UI. The text still has to stand alone for someone who has not opened the image.
+- Stay different from recent posts in the actual detail, not by shuffling the first word.
+`.trim();
+
+const POST_EXAMPLES = `
+Good posts (match this bar):
+- "Tab bar can float now, so the same nav works as a rounded card or full-bleed."
+- "Multi-leg picks sit in a betslip layout, so each leg is easier to follow down the card."
+- "Free scores now include a one-line note on the biggest weak spot."
+- "Create App is the setup button in Storybook. Starting a project from the catalog is one click."
+
+Bad posts (do not write like this):
+- "We renamed the Storybook setup button to 'Create App' so it's easier to spin up a new project."
+- "The stats header now reads 'Soccer Bet Record' to reflect broader coverage beyond the World Cup."
+- "Internal branch merge to keep the codebase synchronized, with no user-facing changes."
+- "Bumped Gemini's maxOutputTokens to 8192 to stop reasoning tokens from truncating our auto-post JSON."
+- "Icons in the Ledger theme use Carbon Design System glyphs to match its structured, technical layout."
+- "Glassmorphism is an accessibility nightmare... Are frosted cards ever worth breaking contrast standards?"
+- "CLI setup comments list the --theme flag... Do you prefer passing themes in CLI flags or setting them in config files?"
 `.trim();
 
 function buildVoice(includeCommitLink) {
@@ -97,34 +108,30 @@ function buildVoice(includeCommitLink) {
     : '- Under 280 characters total.';
   return `
 Voice rules (follow strictly):
-- One statement per change: name the change, then why it matters, in a single natural sentence. e.g. "the 'Create App' button makes it faster to spin up a new project" rather than "We renamed the setup button to 'Create App' so it's easier to spin up a new project".
-- Write like a person talking, not a marketer or a changelog. Casual, plain, direct. Contractions are good (it's, you're, doesn't).
-- Never use "we", "our", or "I" as the subject. Never open with a changelog verb: no "Added/Fixed/Updated/Renamed/Improved/Introduced X" (with OR without a following "so Y"), and never "Added the ability to/for X". Those narrate the act of shipping instead of stating the idea. Lead with what the thing does or lets someone do (e.g. "Icons now change with the theme, not just the colors" rather than "Added different icon packs per theme").
-- Never the changelog pattern "X now does Y to reflect Z".
-- Assume the reader has never heard of this project. Give just enough that a stranger can tell what it is and why the change matters, still in one casual sentence. Never bolt on a boilerplate "In [Product]," label to do it, let the orientation live inside the sentence.
+- One idea only: what changed and why someone looking at the product would care.
+- Lead with the visible change or the user benefit. Plain words. Specific names over vague claims ("improved performance").
+- Write like a designer sharing work. Casual, direct, no release-note cadence.
+- Never open with a changelog verb: no "Added/Fixed/Updated/Renamed/Improved/Introduced X". Never "We renamed X so Y". Never "X now does Y to reflect Z".
+- Assume the reader has never heard of this project. Give just enough that the post stands alone. Do not prefix with "In [Product],".
+- Only claim what actually shipped. If the commit message, PR, or diff does not support a detail, leave it out.
+- If the change is a fix, refactor, docs edit, chore, or anything a visitor would not notice, it should not be posted at all.
 
-Do NOT write like AI. These are the giveaways that scream "a model wrote this"; avoid every one:
-- No em dashes or en dashes (the "—" or "–" characters) anywhere. Use a comma, a period, or reword the sentence. This is the single most important rule.
-- No "it's not X, it's Y" reversal (and its cousins "this isn't a workflow, it's a mindset", "not just X, but Y"). Just state what the thing is. BEFORE: "This isn't a settings page, it's a control center." AFTER: "The settings page now groups every toggle in one place."
-- No rhetorical question you immediately answer ("The result? Faster loads." / "The best part? It's free."). Either ask one real question at the very end, or make the statement. BEFORE: "The result? Bets load instantly." AFTER: "Bets now load instantly."
-- No three-word stack of one-word sentences ("Simple. Clean. Powerful.") and no rule-of-three padding ("clean, fast, and easy to scan"). Keep the one word that actually matters.
-- No fake lead-ins: "Here's the thing", "The thing is", "Let's be honest", "Make no mistake", "Truth is", "Plot twist". Delete the wind-up and open on the point. BEFORE: "Here's the thing: onboarding was slow." AFTER: "Onboarding was slow, so it's now one screen."
-- Drop the "feature — benefit" / "does X, keeping things Y" appendage formula. Just say the thing.
-- No filler intensifiers: "genuinely", "really", "truly", "honestly", "literally", "actually", "very", "just". They add nothing; cut them. BEFORE: "I genuinely think this is a really powerful shift." AFTER: "This is a useful shift."
+Do NOT write like AI or like marketing:
+- No em dashes or en dashes (the "—" or "–" characters) anywhere. Use a comma, a period, or reword the sentence.
+- No "it's not X, it's Y" reversal (and "not just X, but Y"). State what the thing is.
+- No rhetorical question you immediately answer ("The result? Faster loads.").
+- No three-word stack of one-word sentences ("Simple. Clean. Powerful.") and no rule-of-three padding.
+- No fake lead-ins: "Here's the thing", "The thing is", "Let's be honest", "Make no mistake", "Truth is", "Plot twist".
+- No filler intensifiers: "genuinely", "really", "truly", "honestly", "literally", "actually", "very", "just".
 - Never these tell-words or phrases: seamless(ly), robust, elevate, leverage, streamline, effortless, empower, unlock, delve, boasts, "designed to", "ensures that", "when it comes to", "not only ... but also", "it's worth noting", "in today's", "game changer", "the power of".
 - No hype words: "amazing", "exciting", "thrilled", "stoked", "huge", "massive".
-- No exclamation marks. No emojis anywhere. No hashtags unless they add real reach.
+- No exclamation marks. No emojis. No hashtags. No marketing language.
 ${limitLine}
 
-Engagement, but only when it's honest:
-- A single genuine take or one honest question is welcome after the statement WHEN there is a real one to make: a specific opinion or tradeoff a thoughtful builder would actually voice about this exact change, true to what shipped and adding real insight. When there isn't one, just state the thing well and stop. A clean factual post beats a forced take.
-- Never manufacture engagement. No clickbait or reply-farming ("agree?", "thoughts?", "am I wrong?", "who else", "retweet if"), no fake controversy, no rage-bait, no question asked only to pull replies.
-- Never trash, dunk on, or undercut the thing you're announcing. A real, specific, defensible tradeoff is fair to raise, but frame it as a tradeoff, not as calling your own work bad.
-- Still one idea: a take or question extends the statement, it doesn't bolt on a second unrelated point.
-- If the change is purely internal with no user impact, say so plainly; don't dress it up as a feature.
-- If the push bundles multiple distinct changes, put each on its own line (a
-  short list, no bullets/numbering) instead of one run-on sentence. See the
-  rubric for ordering and connective-word rules.
+Keep it a statement:
+- Do not add a question, a hot take, or a dunk to farm replies. A clean factual post is the goal.
+- Never trash or undercut the thing that shipped.
+- One post, one idea. If a push contains extra minor work, ignore it and write about the one change a visitor would notice.
 `.trim();
 }
 
@@ -214,11 +221,14 @@ export function lintVoice(text) {
   // Cheap reply-farming phrases (clickbait) — a genuine question is fine, these aren't.
   const farm = t.match(/\b(?:agree|thoughts)\?|\b(?:am i wrong|change my mind|who else|retweet if|tell me below|like if|comment below|sound off)\b|\bdrop a (?:reply|comment|like|❤)/i);
   if (farm) violations.push({ rule: 'reply-farm', detail: farm[0] });
+  // Auto-posts stay statements. A trailing question is how the engagement scorer
+  // tries to lift a draft, and it fights the one-idea voice.
+  if (/\?/.test(t)) violations.push({ rule: 'question' });
   if (/[—–]/.test(t)) violations.push({ rule: 'em-dash' });
   if (/[!]/.test(t)) violations.push({ rule: 'exclamation' });
   if (/\p{Extended_Pictographic}/u.test(t)) violations.push({ rule: 'emoji' });
   const hashtags = (t.match(/(^|\s)#[A-Za-z]\w*/g) || []).length;
-  if (hashtags > 1) violations.push({ rule: 'hashtags', detail: String(hashtags) });
+  if (hashtags > 0) violations.push({ rule: 'hashtags', detail: String(hashtags) });
 
   // AI writing-tell patterns (from the "you can always tell when a model wrote it"
   // list). These are the ones we can read straight off the text.
@@ -241,6 +251,106 @@ export function lintVoice(text) {
 
   if (t.length > 280) violations.push({ rule: 'over-length', detail: String(t.length) });
   return violations;
+}
+
+// Clip a post to X's character limit without cutting through a word when a
+// nearby break exists. Used as the last step before publish.
+export function clipPostText(text, limit = 280) {
+  const t = String(text || '').trim();
+  if (t.length <= limit) return t;
+  const cut = t.slice(0, limit);
+  const breakAt = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'));
+  return (breakAt > limit * 0.6 ? cut.slice(0, breakAt) : cut).trim();
+}
+
+const INVISIBLE_PREFIX = /^(fix|docs?|chore|refactor|test|ci|build|style|perf)(\(.+\))?!?:/i;
+const INVISIBLE_SUBJECT = /\b(internal (script|workflow|ci)|branch merge|codebase sync|no user-facing|deps?( bump)?|bump .+ from|lockfile)\b/i;
+
+function filePath(file) {
+  return String(file?.filename || file || '').replace(/\\/g, '/');
+}
+
+export function isInvisiblePath(filename) {
+  const f = filePath({ filename }).toLowerCase();
+  if (!f) return false;
+  if (f.endsWith('.md') || f.endsWith('.mdx') || f.endsWith('.txt')) return true;
+  if (f.startsWith('docs/') || f.includes('/docs/')) return true;
+  if (f.startsWith('.github/') || f.includes('/.github/')) return true;
+  if (/(^|\/)(test|tests|__tests__|spec|specs)\//.test(f)) return true;
+  if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(f)) return true;
+  if (/(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|cargo\.lock|composer\.lock)$/.test(f)) return true;
+  if (/(^|\/)(changelog|license|codeowners)(\.|$)/.test(f)) return true;
+  return false;
+}
+
+export function looksLikeUiPath(filename) {
+  const f = filePath({ filename }).toLowerCase();
+  if (!f || isInvisiblePath(f)) return false;
+  return /\.(tsx?|jsx?|vue|svelte|css|scss|html|story\.[cm]?[jt]sx?)$/.test(f)
+    || /(^|\/)(src|app|pages|components|stories|ui|screens|views)\//.test(f);
+}
+
+// Deterministic skip check used before the model sees the change. `confident`
+// means the caller can skip without asking Gemini. A UI file in the diff keeps
+// this from skipping a real product change just because the commit title says
+// "fix".
+export function classifyChangeVisibility({ message = '', files = [], prTitle = '' } = {}) {
+  const subject = String(message || '').split('\n')[0].trim();
+  const title = String(prTitle || '').trim();
+  const paths = (Array.isArray(files) ? files : []).map(filePath).filter(Boolean);
+  const uiFiles = paths.filter(looksLikeUiPath);
+  const allInvisible = paths.length > 0 && paths.every(isInvisiblePath);
+
+  if (/\[skip post\]/i.test(subject) || /\[skip post\]/i.test(title)) {
+    return { skip: true, confident: true, reason: 'commit opted out with [skip post]' };
+  }
+  if (allInvisible) {
+    return { skip: true, confident: true, reason: 'only docs, tests, CI, or other non-product files changed' };
+  }
+  if (!uiFiles.length && (INVISIBLE_PREFIX.test(subject) || INVISIBLE_PREFIX.test(title) || INVISIBLE_SUBJECT.test(subject) || INVISIBLE_SUBJECT.test(title))) {
+    return { skip: true, confident: true, reason: 'fix, refactor, docs, or internal change with no visitor-facing files' };
+  }
+  if (INVISIBLE_SUBJECT.test(subject) && !uiFiles.length) {
+    return { skip: true, confident: true, reason: 'internal change visitors would not notice' };
+  }
+  return { skip: false, confident: false, reason: '' };
+}
+
+// Rank a draft for auto-posting. Voice rules win: a draft that fails lint is
+// never chosen over a clean one, even if the engagement scorer likes it more.
+// The scorer's "reply-bait" issue is ignored here because it rewards questions,
+// which this poster does not want.
+export function rankDraft(text, evaluation = null) {
+  const cleaned = stripAiTells(String(text || '').trim());
+  const lint = lintVoice(cleaned);
+  const issues = Array.isArray(evaluation?.issues)
+    ? evaluation.issues.filter((i) => i && i.lever !== 'reply-bait')
+    : [];
+  return {
+    text: cleaned,
+    disqualified: lint.length > 0,
+    lintCount: lint.length,
+    issueCount: issues.length,
+    score: Number(evaluation?.score) || 0,
+    length: cleaned.length,
+  };
+}
+
+export function pickBestDraft(candidates, evaluations = []) {
+  const ranked = (Array.isArray(candidates) ? candidates : [])
+    .map((text, i) => ({ ...rankDraft(text, evaluations[i] || null), index: i }))
+    .filter((c) => c.text);
+  if (!ranked.length) return null;
+  ranked.sort((a, b) => {
+    if (a.disqualified !== b.disqualified) return a.disqualified ? 1 : -1;
+    if (a.lintCount !== b.lintCount) return a.lintCount - b.lintCount;
+    if (a.issueCount !== b.issueCount) return a.issueCount - b.issueCount;
+    const aLen = a.length >= 40 && a.length <= 200 ? 0 : 1;
+    const bLen = b.length >= 40 && b.length <= 200 ? 0 : 1;
+    if (aLen !== bLen) return aLen - bLen;
+    return b.score - a.score;
+  });
+  return ranked[0];
 }
 
 // ---------------------------------------------------------------- project context (exported pure helpers for tests)
@@ -2002,6 +2112,13 @@ async function main() {
   const includeCommitLink = envBool('INCLUDE_COMMIT_LINK', config.includeCommitLink ?? false);
   // Dry run: run the whole pipeline but skip the actual X publish + history write.
   const DRY_RUN = envBool('DRY_RUN', false);
+  // Skip merges a visitor would not notice (fixes, refactors, docs, chores).
+  // On by default so existing callers pick it up with no workflow change.
+  const SKIP_INVISIBLE = envBool('SKIP_INVISIBLE_CHANGES', config.skipInvisibleChanges ?? true);
+  // After the editor pass, draft a couple of alternates and keep the best
+  // voice-compliant one. Uses the free scorer when present; never needs a
+  // license or a new secret. Set false to publish the editor draft as-is.
+  const PICK_BEST_DRAFT = envBool('PICK_BEST_DRAFT', config.pickBestDraft ?? true);
 
   // Score-optimize: after the editor pass, score the draft against X's ranking
   // model (via packages/scorer) and, if it's below target, iterate it higher
@@ -2199,7 +2316,73 @@ async function main() {
     ? `- What this project is: ${projectContext}\n  Use this to orient a reader who has never seen the project so each post makes sense on its own. Let it inform natural phrasing, do NOT paste it in verbatim or prefix a post with "In <project>...".\n`
     : '';
 
-  // ---- 2. segment into 1-4 distinct changes + draft each ----
+  const skipIfInvisible = async (reason) => {
+    console.log(`Skipping post: ${reason}`);
+    const summary = process.env.GITHUB_STEP_SUMMARY;
+    if (summary) {
+      writeFileSync(
+        summary,
+        [
+          '### Auto-post skipped',
+          '',
+          `**Reason:** ${reason}`,
+          DRY_RUN ? '**Dry run:** nothing would have been published.' : 'Nothing was published to X.',
+          '',
+        ].join('\n'),
+        { flag: 'a' },
+      );
+    }
+  };
+
+  if (SKIP_INVISIBLE) {
+    const visibility = classifyChangeVisibility({
+      message: commitMessage,
+      files,
+      prTitle: pr?.title || '',
+    });
+    if (visibility.confident && visibility.skip) {
+      await skipIfInvisible(visibility.reason);
+      return;
+    }
+    try {
+      const decision = await gemini([{
+        text: `Decide whether this merge is worth posting to X.
+
+Post only when a visitor of the product would notice a change: a new or changed screen, control, copy, layout, flow, or other visible behavior.
+
+Do NOT post for:
+- fixes that restore previous intended behavior
+- refactors, chores, dependency bumps, CI, tests, docs
+- internal tooling, including the auto-poster itself
+- branch merges or syncs with no product change
+- anything a visitor would not notice
+
+If a push mixes a visible product change with minor fixes, post about the visible change only.
+
+PROJECT
+- Repo: ${GITHUB_REPOSITORY}
+${projectContextBlock}
+COMMIT
+- Message: ${commitMessage}
+- Files changed (truncated):
+${JSON.stringify(files.map((f) => f.filename), null, 2)}
+${pushBlock}${prBlock}
+Return ONLY JSON: { "post": boolean, "reason": string }`,
+      }]);
+      if (decision && decision.post === false) {
+        await skipIfInvisible(decision.reason || 'visitor would not notice this change');
+        return;
+      }
+    } catch (err) {
+      console.warn(`Visibility check failed (${err.message}); continuing only if product files changed.`);
+      if (!files.some((f) => looksLikeUiPath(f.filename))) {
+        await skipIfInvisible('visibility check failed and no product UI files changed');
+        return;
+      }
+    }
+  }
+
+  // ---- 2. pick the one visitor-facing change + draft it ----
 
   const routesHint = Array.isArray(routes) && routes.length
     ? `\n- Known routes in this app: ${JSON.stringify(routes)}`
@@ -2209,16 +2392,14 @@ async function main() {
   const draftPlan = await gemini([{
     text: `${VOICE}
 
-You are writing a short social post about the change(s) below. Most pushes are
-ONE coherent change — return exactly one item for those, even if it touches
-many files; do not artificially split a single feature into pieces. Some
-pushes genuinely bundle a few distinct, separately-noticeable changes to the
-same area (the common case when someone works on one thing, notices a few
-other things nearby, and fixes those too in the same push) — for those, return
-one item per distinct change, ordered most user-facing first. Cap at
-${MAX_BUNDLE_IMAGES}; if there are more, keep the ${MAX_BUNDLE_IMAGES} most
-user-visible and fold anything minor into the nearest relevant item instead of
-giving it its own.
+${POST_EXAMPLES}
+
+You are writing a short social post about the change below. Write about ONE
+idea: the single change a visitor would notice. Most pushes are one coherent
+change, even if they touch many files. If a push also includes minor fixes or
+nearby tweaks, ignore those and write only about the visitor-facing change.
+Return exactly one item unless two changes are both independently visible and
+equally worth posting; even then prefer one. Cap at ${MAX_BUNDLE_IMAGES}.
 
 PROJECT
 - Repo: ${GITHUB_REPOSITORY}${routesHint}
@@ -2235,7 +2416,7 @@ Return ONLY a JSON object matching this exact schema (no prose):
 {
   "changes": [
     {
-      "clause": string,           // this ONE change's post line, following the voice rules above
+      "clause": string,           // this ONE change's post text, following the voice rules and examples above
       "files": string[]${wantRoutes ? ',' : ''}  // subset of "Files changed" that this specific change corresponds to
 ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most likely to visually showcase THIS change,
                                      // ordered best-guess first. Use "/" if unsure.
@@ -2414,11 +2595,13 @@ ${wantRoutes ? `      "candidate_paths": string[],  // 1 to 3 URL paths most lik
 
 ${RUBRIC}
 
-You are the editor. Improve the draft below so it scores as high as possible on the rubric while staying strictly inside the voice rules. Scoring high means a stranger scrolling past would stop, read, and want to reply to it, quote it, or send it to a friend (replies, quotes and copy-link shares are the highest-weighted signals and what carry an out-of-network post), not just recognize or like it. If the draft is already strong, tighten it; do not pad it. If the draft has multiple lines (one per bundled change), keep it multi-line: do not collapse it into one sentence, and do not add or drop lines.
+${POST_EXAMPLES}
 
-Sanity-check visibility, not just engagement: X decides whether a post is shown at all (visibility filtering) separately from how it ranks, and out-of-network recommendations are dropped entirely for anything that trips a spam / "Do Not Amplify" / misleading label. Keep the draft clean of misleading claims, manufactured controversy, and engagement-farming. A safe, substantive post a stranger would forward beats a spicy one that risks being suppressed.
+You are the editor. Rewrite the draft so a person would want to read it. Keep one idea: what changed and why someone looking at the product would care. Lead with the visible change or the user benefit. Use specifics from the commit and PR. Stay inside the voice rules. If the draft is already strong, tighten it; do not pad it. Do not add a question, a take, hashtags, emoji, or marketing language. Only claim what the commit, PR, and attached media support. If the draft has multiple lines, collapse it to the one visitor-facing idea.
 
-Before returning, reread the draft and strip anything that reads as AI-written: em/en dashes, the "it's not X, it's Y" reversal, a rhetorical question you answer yourself ("The result? ..."), three-word stacks ("Simple. Clean. Powerful."), fake lead-ins ("Here's the thing", "The thing is", "Let's be honest"), filler intensifiers ("genuinely", "really", "truly", "honestly", "actually", "just"), the "feature — benefit" appendage, rule-of-three lists, and the banned tell-words in the voice rules. Rewrite those spots in plain, casual, human phrasing rather than just deleting the punctuation.
+Keep the draft clean of misleading claims. A plain, accurate post beats a spicy one.
+
+Before returning, reread the draft and strip anything that reads as AI-written or like a changelog: em/en dashes, the "it's not X, it's Y" reversal, a rhetorical question you answer yourself ("The result? ..."), three-word stacks ("Simple. Clean. Powerful."), fake lead-ins, filler intensifiers, rule-of-three lists, banned tell-words, and "Added/Fixed/Updated" narration. Rewrite those spots in plain, casual phrasing.
 ${historyBlock}${prBlock}${projectContext ? `\nWHAT THIS PROJECT IS (assume the reader has never heard of it, keep enough orientation that the post stands alone, do NOT prepend it as a label): ${projectContext}\n` : ''}
 DRAFT: ${postText}
 COMMIT MESSAGE: ${commitMessage}
@@ -2433,6 +2616,69 @@ Return ONLY JSON: { "post_text": string, "critique": string }`,
       postText = finalDraft;
     } else {
       console.warn('Editor pass returned empty text; keeping original draft.');
+    }
+
+    // ---- 4a. pick among a few voice-compliant drafts ----
+    // The engagement scorer rewards questions and does not enforce Ethan's
+    // writing rules, so ranking is voice-first. The free scorer is only a
+    // tiebreaker among drafts that already pass lintVoice.
+    if (PICK_BEST_DRAFT) {
+      try {
+        const alts = await gemini([{
+          text: `${VOICE}
+
+${POST_EXAMPLES}
+
+Write 2 alternate versions of the draft below. Same facts, same one idea, still inside the voice rules. Vary the wording, not the claim. Do not add a question, hashtag, emoji, or hype.
+
+DRAFT: ${postText}
+COMMIT MESSAGE: ${commitMessage}
+${prBlock}
+Return ONLY JSON: { "candidates": string[] }`,
+        }]);
+        const candidates = [postText, ...(Array.isArray(alts.candidates) ? alts.candidates : [])]
+          .map((t) => stripAiTells(String(t || '').trim()))
+          .filter(Boolean)
+          .slice(0, 3);
+        const freeForPick = await loadScorerFree();
+        const hasMedia = imagePaths.length > 0;
+        const mediaType = mediaTypes[0] === 'video' ? 'video' : (hasMedia ? 'image' : null);
+        const evaluations = [];
+        for (const text of candidates) {
+          if (!freeForPick) { evaluations.push(null); continue; }
+          try {
+            evaluations.push(await freeForPick.evaluatePost({ text, hasMedia, mediaType }, { platform: 'x' }));
+          } catch {
+            evaluations.push(null);
+          }
+        }
+        const best = pickBestDraft(candidates, evaluations);
+        if (best?.text) {
+          console.log(`Picked draft ${best.index + 1}/${candidates.length} (lint ${best.lintCount}, scorer issues ${best.issueCount}, score ${best.score}).`);
+          postText = best.text;
+        }
+        const thin = postText.length < 40 || postText.length > 280 || lintVoice(postText).length > 0;
+        if (thin) {
+          const redraft = await gemini([{
+            text: `${VOICE}
+
+${POST_EXAMPLES}
+
+The draft below is too thin, too long, or breaks a voice rule. Rewrite it as one plain statement of what shipped and why a visitor would care. No question, hashtag, emoji, or hype.
+
+DRAFT: ${postText}
+COMMIT MESSAGE: ${commitMessage}
+Return ONLY JSON: { "post_text": string }`,
+          }]);
+          const rewritten = stripAiTells(String(redraft.post_text || '').trim());
+          if (rewritten && lintVoice(rewritten).length <= lintVoice(postText).length) {
+            console.log('Redrafted because the chosen draft was thin, long, or off-voice.');
+            postText = rewritten;
+          }
+        }
+      } catch (err) {
+        console.warn(`Candidate pick skipped (${err.message}); keeping the editor draft.`);
+      }
     }
 
     // ---- 4b. algorithm score + optimization (additive; skips cleanly if unavailable) ----
@@ -2465,7 +2711,7 @@ Return ONLY JSON: { "post_text": string, "critique": string }`,
                 changes.length ? `Change(s): ${changes.map((c) => c.clause).join(' | ')}` : '',
                 pr?.title ? `PR: ${pr.title}` : '',
               ].filter(Boolean).join('\n');
-              const constraints = `${VOICE}\n\n${RUBRIC}\n\n- Keep the same facts and meaning as the draft.\n- Keep the draft's orientation for a first-time reader: do not strip the context that tells a stranger what the project is and why the change matters.\n- If the draft has multiple lines (one per bundled change), keep it multi-line: do not add, drop, or merge lines.\n- Any take or question you add MUST be genuinely supported by the change context below. Do not invent opinions, criticisms, or claims, and never add a question just to farm replies. If there is no honest, specific take to make, keep the clean factual statement rather than forcing one.\n\nCHANGE CONTEXT (a take or question must be true to this):\n${changeContext || '(the draft above is all that is known)'}`;
+              const constraints = `${VOICE}\n\n${RUBRIC}\n\n${POST_EXAMPLES}\n\n- Keep the same facts and meaning as the draft.\n- Keep the draft's orientation for a first-time reader: do not strip the context that tells a stranger what the project is and why the change matters.\n- Keep one idea. Do not add a question, take, hashtag, emoji, or marketing line.\n- Only claim what the change context supports.\n\nCHANGE CONTEXT:\n${changeContext || '(the draft above is all that is known)'}`;
               // The optimizer's LLM interface is (prompt) => parsed JSON — exactly
               // what gemini() returns — so we adapt it inline (no extra import).
               const scoreLlm = (prompt) => gemini([{ text: prompt }]);
@@ -2534,9 +2780,9 @@ Return ONLY JSON: { "post_text": string, "critique": string }`,
     if (includeCommitLink) {
       const commitUrl = `${GITHUB_SERVER_URL || 'https://github.com'}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}`;
       const withLink = `${postText} ${commitUrl}`;
-      finalText = withLink.length <= TWEET_LIMIT ? withLink : postText.slice(0, TWEET_LIMIT);
+      finalText = withLink.length <= TWEET_LIMIT ? withLink : clipPostText(postText, TWEET_LIMIT);
     } else {
-      finalText = postText.length <= TWEET_LIMIT ? postText : postText.slice(0, TWEET_LIMIT);
+      finalText = clipPostText(postText, TWEET_LIMIT);
     }
     console.log('Final post:', finalText);
 

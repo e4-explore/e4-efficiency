@@ -173,6 +173,12 @@ jobs:
           MAX_BUNDLE_IMAGES: ${{ vars.MAX_BUNDLE_IMAGES }}
           # Optional: set repo variable INCLUDE_COMMIT_LINK=true to append the commit URL.
           INCLUDE_COMMIT_LINK: ${{ vars.INCLUDE_COMMIT_LINK }}
+          # Skip fixes, refactors, docs, and other merges a visitor would not
+          # notice. On by default; set SKIP_INVISIBLE_CHANGES=false to post every merge.
+          SKIP_INVISIBLE_CHANGES: ${{ vars.SKIP_INVISIBLE_CHANGES }}
+          # Draft a couple of alternates and keep the best voice-compliant one.
+          # On by default; set PICK_BEST_DRAFT=false to publish the editor draft as-is.
+          PICK_BEST_DRAFT: ${{ vars.PICK_BEST_DRAFT }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           X_API_KEY: ${{ secrets.X_API_KEY }}
           X_API_SECRET: ${{ secrets.X_API_SECRET }}

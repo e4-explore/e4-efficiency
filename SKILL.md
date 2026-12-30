@@ -169,14 +169,12 @@ so it screenshots production as-is.
 
 ## Voice
 
-Hardcoded in `post.mjs` (`buildVoice` + `RUBRIC`). One statement — the
-feature/change itself, then why it matters ("'Create App' button — makes it
-faster to spin up a new project"), never narrated as "we did X" or
-"renamed/added/fixed X so Y". No hype words, no exclamation marks, ≤1 emoji,
-under 280 chars (240 if the commit link is enabled). When a push bundles
-several distinct changes, each gets its own line, same statement rules, no
-connective words between them. Edit those to retune; the referenced action
-picks up the change on the next tag.
+Hardcoded in `post.mjs` (`buildVoice` + `RUBRIC` + `POST_EXAMPLES`). One idea:
+what a visitor can now see or do, and why that is worth knowing. Plain words,
+no changelog verbs, no hashtags, no emoji, no em dashes, no marketing
+language, under 280 chars (240 if the commit link is enabled). Fixes,
+refactors, docs, and other invisible changes are skipped by default. Edit
+those to retune; the referenced action picks up the change on the next tag.
 
 ## Files in this skill
 
@@ -211,7 +209,7 @@ analytics beyond the free API tier — v2 candidate.
 
 - No approval / drafts queue — auto-posts every merge.
 - No commit-batching — one post per push to `main`.
-- No filter for chore/docs/dep-bump commits.
+- Skip invisible changes is on by default (`skip-invisible-changes`).
 - No engagement-based learning.
 - Single X account per repo. Single hardcoded voice.
 

@@ -143,12 +143,11 @@ The voice is hardcoded inside `templates/post.mjs` — single voice for every
 project the skill is installed in, by design. Edit the `VOICE` constant in
 that file to change it for all future installs.
 
-Current voice: one statement — the feature/change itself, then why it matters
-("'Create App' button — makes it faster to spin up a new project"), never
-narrated as "we did X" or "renamed/added/fixed X so Y". No hype words, no
-exclamation marks, ≤1 emoji, under 280 chars (240 with the commit link
-enabled). When a push bundles several distinct changes, each gets its own
-line — same statement rules, no connective words between them.
+Current voice: one idea, what a visitor can now see or do and why that is
+worth knowing, in plain words. Lead with the visible change. No changelog
+verbs, no hashtags, no emoji, no em dashes, no marketing language, under 280
+chars (240 with the commit link enabled). Fixes, refactors, docs, and other
+changes a visitor would not notice are skipped by default.
 
 ## What's in v1
 
@@ -187,7 +186,9 @@ line — same statement rules, no connective words between them.
   4 (X's own per-post image limit) — single-change pushes are unaffected
 - ✅ PR title/body + recent commit subjects feed the draft, so the post can say
   *why* a change matters, not just what it did
-- ✅ Editor pass: draft is critiqued against an engagement rubric and rewritten
+- ✅ Editor pass: draft is rewritten to one plain idea a visitor would care about
+- ✅ Invisible merges (fixes, refactors, docs, chores) are skipped by default
+- ✅ A few alternate drafts are scored, and the best voice-compliant one is kept
 - ✅ Post history memory committed back (as a real identity, so Vercel doesn't
   block it) and fed into the prompt so hooks vary over time
 - ✅ Optional commit-link toggle
@@ -203,7 +204,7 @@ an issue first.
 - Batch backfill (post a range of commits in one run)
 - Engagement-based learning (likes/impressions feeding back into the prompt —
   requires X analytics beyond the free API tier)
-- Filtering chore/deps/docs commits
+- Turning skip-invisible-changes off (skipping is on by default)
 - Multiple social platforms (Bluesky, Mastodon, LinkedIn)
 - Multiple X accounts per repo
 - Per-project voice overrides
