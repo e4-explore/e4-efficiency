@@ -39,26 +39,44 @@ export function cleanChangeTitle(raw) {
     .trim();
 }
 
-export function titleToPlainSentence(raw) {
-  let title = cleanChangeTitle(raw) || 'A visible product change';
+export function titleToCasualFragment(raw) {
+  let title = cleanChangeTitle(raw) || 'visible change';
   const labeled = title.match(/^([^:]{2,40}):\s+(.+)$/);
   if (labeled) {
-    const place = labeled[1].trim();
-    const rest = labeled[2].trim();
-    title = `${rest.charAt(0).toUpperCase()}${rest.slice(1)} on ${place}`;
+    const place = labeled[1].trim().toLowerCase();
+    let rest = labeled[2].trim().toLowerCase();
+    rest = rest
+      .replace(/\binteractive\b/g, '')
+      .replace(/\breplaces the photo\b/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    title = `${rest} for the ${place} section`.replace(/\s+/g, ' ').trim();
+  } else {
+    title = title.toLowerCase();
+    title = title
+      .replace(/,?\s*and the site becomes\b/g, '. also renamed to')
+      .replace(/\bthe site becomes\b/g, 'renamed to')
+      .replace(/\s+,/g, ',')
+      .replace(/,\s*\./g, '.')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
-  title = title.charAt(0).toUpperCase() + title.slice(1);
-  if (!/[.!?]$/.test(title)) title += '.';
-  return title;
+  const words = title.split(/\s+/).filter(Boolean);
+  if (words.length > 12) title = words.slice(0, 12).join(' ');
+  return title.replace(/[.]+$/, '');
+}
+
+export function titleToPlainSentence(raw) {
+  return titleToCasualFragment(raw);
 }
 
 export function templateDraftPost({ message = '', prTitle = '' } = {}) {
-  const text = titleToPlainSentence(prTitle || message);
+  const text = titleToCasualFragment(prTitle || message);
   return text.length <= 280 ? text : `${text.slice(0, 277).trim()}...`;
 }
 
 export function templateAttachNote({ message = '', prTitle = '', prBody = '', files = [] } = {}) {
-  const subject = titleToPlainSentence(prTitle || message).replace(/[.!?]$/, '') || 'the change';
+  const subject = titleToCasualFragment(prTitle || message) || 'the change';
   const text = `${subject}\n${prBody || ''}`;
   const interaction = /\b(drag|drop|snap|resize|reorder|expand|hover|slide|spin|tap|recommend)\b/i.test(text);
   const phrase = subject.charAt(0).toLowerCase() + subject.slice(1);

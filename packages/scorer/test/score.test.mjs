@@ -47,8 +47,10 @@ test('any hashtag penalizes reach and carry a count', () => {
 });
 
 test('length factor peaks in the ideal band and flags a lever when off', () => {
-  assert.equal(lengthFactor(extractFeatures('x'.repeat(120))).factor, 1);
+  assert.equal(lengthFactor(extractFeatures('x'.repeat(40))).factor, 1);
   assert.equal(lengthFactor(extractFeatures('short')).lever, 'length-thin');
+  assert.equal(lengthFactor(extractFeatures('3D head for the about section')).lever, null);
+  assert.equal(lengthFactor(extractFeatures('renamed to burrow')).lever, null);
   assert.equal(lengthFactor(extractFeatures({ text: 'Snap to grid & resize', hasMedia: true, mediaType: 'video' })).lever, null);
   assert.ok(lengthFactor(extractFeatures('x'.repeat(275))).factor < 1);
 });

@@ -64,6 +64,13 @@ test('leaves a clean post untouched', () => {
   assert.equal(lintVoice(clean).length, 0);
 });
 
+test('short lowercase fragments are on voice', () => {
+  assert.equal(lintVoice('3D head for the about section').length, 0);
+  assert.equal(lintVoice('renamed to burrow').length, 0);
+  assert.equal(lintVoice('book recs with a note. also renamed mystack to burrow').length, 0);
+  assert.ok(lintVoice('Renamed the site to burrow').some((v) => v.rule === 'changelog-opener'));
+});
+
 test('flags any hashtag and any question', () => {
   assert.ok(rules('tab bar can float now #design').includes('hashtags'));
   assert.ok(rules('tab bar can float now. which layout do you use?').includes('question'));

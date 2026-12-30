@@ -83,10 +83,15 @@ test('template draft is a plain sentence without repo blurb, skip tag, or PR num
   assert.equal(/\[skip post\]/i.test(text), false);
   assert.equal(/#\d+/.test(text), false);
   assert.equal(/customizable personal page/i.test(text), false);
-  assert.match(text, /\.$/);
+  assert.equal(text, text.toLowerCase());
+  assert.ok(text.split(/\s+/).length <= 12);
 
   const labeled = templateDraftPost({ prTitle: 'About: interactive 3D head replaces the photo [skip post]' });
-  assert.equal(labeled, 'Interactive 3D head replaces the photo on About.');
+  assert.equal(labeled, '3d head for the about section');
+
+  const renamed = templateDraftPost({ prTitle: 'Recommend with a name and a note, and the site becomes burrow' });
+  assert.equal(renamed, 'recommend with a name and a note. also renamed to burrow');
+  assert.equal(/visitors can|is now called/i.test(renamed), false);
 
   const attach = templateAttachNote({
     message: 'Home: work toggle matches the role dropdown size [skip post] (#27)',
