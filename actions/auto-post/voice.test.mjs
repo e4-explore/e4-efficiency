@@ -3,7 +3,8 @@
 // mechanically removes the safe ones (fake lead-ins, filler intensifiers).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lintVoice, stripAiTells } from './post.mjs';
+import { buildVoice, lintVoice, stripAiTells } from './post.mjs';
+import { readFileSync } from 'node:fs';
 
 const rules = (t) => lintVoice(t).map((v) => v.rule);
 
@@ -109,4 +110,27 @@ test('after stripAiTells, the removed tells no longer lint', () => {
   const r = rules(after);
   assert.ok(!r.includes('fake-lead-in'));
   assert.ok(!r.includes('filler'));
+});
+
+test('synced voice rules add to, and do not replace, the existing project-post rules', () => {
+  for (const includeCommitLink of [false, true]) {
+    const voice = buildVoice(includeCommitLink);
+    for (const text of [
+      'Skip introductions about yourself',
+      'something specific Ethan actually made or did',
+      'Default to sentence case',
+      'Do NOT write like AI, a company, or a launch:',
+      'No exclamation marks. No hashtags.',
+      'Keep it a statement:',
+      includeCommitLink ? 'Under 240 characters' : 'Under 280 characters',
+    ]) assert.ok(voice.includes(text), text);
+  }
+  assert.equal(lintVoice('Spent the afternoon moving one button. My cursor is very qualified now').length, 0);
+  assert.equal(lintVoice('spent the afternoon moving one button').length, 0);
+});
+
+test('bundled and vendored poster copies are identical and point to the source of truth', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  assert.equal(read('./post.mjs'), read('../../templates/post.mjs'));
+  assert.ok(read('./post.mjs').includes('e4-explore/hq marketing/x-voice-guide.md'));
 });
