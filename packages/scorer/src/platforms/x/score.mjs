@@ -8,6 +8,7 @@ import {
   POSITIVE_ACTIONS,
   NEGATIVE_ACTIONS,
   REFERENCE_EV,
+  SAVE_REFERENCE_P,
   REACH,
   LENGTH,
 } from './weights.mjs';
@@ -28,6 +29,7 @@ export function featurePriors(f) {
   // people who see a post do nothing. The big-weight actions (copy-link,
   // mutual-reply, quote) are rare; likes are common but cheap (0.5).
   let like = 0.02;
+  let bookmark = 0.006; // save-for-later; tracked separately from likes
   let click = 0.02; // open the post detail (weight 0.4)
   let openLink = f.hasBodyLink ? 0.012 : 0; // only meaningful with a link
   let contDwellTime = 0.4; // fraction who linger (weight 0.004 — nearly nothing)
@@ -53,10 +55,12 @@ export function featurePriors(f) {
   let blockAuthor = 0.00004;
   let notDwelled = 0.3; // shown-and-scrolled-past (weight -0.02); high for thin posts
 
-  // A plain, specific statement is the target. Reply-bait questions used to
-  // lift the reply family; they now lower share/copy-link odds instead.
+  // A plain, specific statement is the target. Generic bait and DM lead
+  // magnets lower share/copy-link odds; one specific question or real tension
+  // can still earn replies.
   if (f.specificStatement) {
     like += 0.02;
+    bookmark += 0.008;
     shareViaCopyLink += 0.0012;
     shareViaDm += 0.0008;
     followAuthor += 0.0006;
@@ -66,17 +70,53 @@ export function featurePriors(f) {
     shareViaCopyLink += 0.001;
     followAuthor += 0.0005;
     like += 0.01;
+    bookmark += 0.004;
   }
   if (f.changelog) {
     like = Math.max(0, like - 0.01);
+    bookmark = Math.max(0, bookmark - 0.004);
     shareViaCopyLink = Math.max(0, shareViaCopyLink - 0.0006);
     notInterested += 0.0002;
   }
-  if (f.invitesReply) {
+  // Generic bait still costs engagement. A specific easy question or real
+  // tension is the opposite: people reply, quote, or save it.
+  if (f.genericEngagementBait || (f.invitesReply && !f.specificReplyPrompt && !f.dmLeadMagnet && !f.genuineTension)) {
     like = Math.max(0, like - 0.008);
+    bookmark = Math.max(0, bookmark - 0.003);
     shareViaCopyLink = Math.max(0, shareViaCopyLink - 0.0005);
     notDwelled += 0.06;
     notInterested += 0.00015;
+  }
+  if (f.dmLeadMagnet) {
+    like = Math.max(0, like - 0.012);
+    bookmark = Math.max(0, bookmark - 0.005);
+    shareViaCopyLink = Math.max(0, shareViaCopyLink - 0.0008);
+    reply = Math.max(0, reply - 0.001);
+    notDwelled += 0.08;
+    notInterested += 0.00035;
+    muteAuthor += 0.00008;
+  }
+  if (f.specificReplyPrompt) {
+    reply += 0.006;
+    bidiFollowReplyBoost += 0.001;
+    notDwelled -= 0.04;
+  }
+  if (f.genuineTension) {
+    reply += 0.004;
+    quote += 0.0008;
+    bookmark += 0.006;
+    notDwelled -= 0.03;
+  }
+  if (f.openingArtifact) {
+    like += 0.008;
+    bookmark += 0.01;
+    shareViaCopyLink += 0.0008;
+    click += 0.01;
+    notDwelled -= 0.06;
+  }
+  if (f.punchyTextOnly) {
+    like += 0.012;
+    notDwelled -= 0.08;
   }
   // Media raises the click/expand/watch actions and gives people something to
   // dwell on (fewer scroll-pasts).
@@ -95,11 +135,14 @@ export function featurePriors(f) {
     shareViaCopyLink += 0.0006;
     shareViaDm += 0.0006;
     followAuthor += 0.0006;
+    // Reference / breakdown posts are saved more often than they are liked.
+    bookmark += 0.012;
     notDwelled -= 0.06;
   }
   // A thin one-liner under-informs and gets scrolled past (the "not dwelled"
-  // soft negative), and gives nothing to forward.
-  if (f.length < LENGTH.min && !f.hasMedia) {
+  // soft negative), and gives nothing to forward. Punchy text-only humor is
+  // the exception: it is short on purpose.
+  if (f.length < LENGTH.min && !f.hasMedia && !f.punchyTextOnly) {
     notDwelled += 0.1;
     shareViaCopyLink = Math.max(0, shareViaCopyLink - 0.0004);
   }
@@ -116,7 +159,7 @@ export function featurePriors(f) {
   blockAuthor += spam;
 
   const p = {
-    like, click, openLink, contDwellTime, postUnexplored,
+    like, bookmark, click, openLink, contDwellTime, postUnexplored,
     retweet, quote, reply, shareViaDm, share, shareViaCopyLink,
     followAuthor, bidiFollowReplyBoost, photoExpand, videoOpen, vqv, quotedClick,
     report, muteAuthor, notInterested, blockAuthor, notDwelled,
@@ -134,7 +177,7 @@ export function featurePriors(f) {
 export function postingStrategyNotes(ctx = {}) {
   const notes = [
     'Most of your reach is out-of-network (non-followers), where posts are taxed x0.75, so an ORIGINAL a stranger will reply to, quote, or copy-link is what wins. Replies and reposts get the same x0.75 tax even from followers, so they are not a reach play.',
-    'The biggest positives are a copy-link share (+20) and a reply on your original from a mutual (+20). Likes (+0.5), profile visits (0) and time-on-post (~0) are almost decorative, so write to be forwarded and replied to, not liked.',
+    'The biggest positives are a copy-link share (+20) and a reply on your original from a mutual (+20). Likes (+0.5), profile visits (0) and time-on-post (~0) are almost decorative, so write to be forwarded and replied to, not liked. Bookmarks/saves are tracked separately from likes: reference posts, exact prompts, and real numbers get saved even when they are not liked.',
     'One predicted report is ~234 likes of damage (mute -58.8, not-interested -43.2, block -31.2). Avoiding negative feedback outweighs almost any engagement gain, so never bait reports/mutes or lean on spammy/NSFW tricks.',
     'X spreads similar posts apart (VMRanker diversity rerank) and decays your 2nd/3rd post in the same feed, so vary the angle AND the visual across posts, not just the opening word.',
     'Nothing older than 48h enters For You and your own posts never show in your own feed, so recycle by posting something new rather than expecting an old post to revive.',
@@ -168,7 +211,7 @@ export function reachMultiplier(f) {
     const boost = f.mediaType === 'video' ? REACH.videoBoost : REACH.mediaBoost;
     m *= boost;
     // A positive lever (media present) — not an issue, so no lever pushed.
-  } else {
+  } else if (!f.punchyTextOnly) {
     levers.push({ lever: 'no-media', delta: -(REACH.mediaBoost - 1), subscore: 'reach' });
   }
 
@@ -213,7 +256,7 @@ export function reachMultiplier(f) {
 export function lengthFactor(f) {
   const n = f.length;
   if (n >= LENGTH.idealLow && n <= LENGTH.idealHigh) return { factor: 1, lever: null };
-  if (n < LENGTH.min && !f.hasMedia) return { factor: 0.82, lever: 'length-thin' };
+  if (n < LENGTH.min && !f.hasMedia && !f.punchyTextOnly) return { factor: 0.82, lever: 'length-thin' };
   if (n < LENGTH.min && f.hasMedia) return { factor: 1, lever: null };
   if (n < LENGTH.idealLow) {
     const t = (n - LENGTH.min) / (LENGTH.idealLow - LENGTH.min);
@@ -264,8 +307,12 @@ export function scorePost(features, probs, notes = {}) {
   // (dominated by the −234 report / −58.8 mute weights) eats into a reference EV.
   const safety = clamp(round(100 - (down / REFERENCE_EV) * 100), 0, 100);
   const reachScore = clamp(round((reach.multiplier / REACH.videoBoost) * 100), 0, 100);
-  const hook = clamp(round(notes.hookStrength != null ? notes.hookStrength * 100 : (f.specificStatement ? 78 : f.firstLine.length >= 20 ? 60 : 45)), 0, 100);
+  const hookFallback = f.openingArtifact ? 88 : f.punchyTextOnly ? 74 : f.specificStatement ? 78 : f.firstLine.length >= 20 ? 60 : 45;
+  const hook = clamp(round(notes.hookStrength != null ? notes.hookStrength * 100 : hookFallback), 0, 100);
   const clarity = clamp(round(notes.clarity != null ? notes.clarity * 100 : (len.factor * 100)), 0, 100);
+  // Save/bookmark potential, 0–100, independent of the like-heavy engagement
+  // subscore. post-scorer-web should read subscores.save.
+  const save = clamp(round(((probs.bookmark || 0) / SAVE_REFERENCE_P) * 100), 0, 100);
 
   // Named issues (the free-tier diagnosis) — lever id, which subscore it hurts,
   // impact, severity. Strongest first. No text: that's @e4/post-scorer-pro.
@@ -277,7 +324,9 @@ export function scorePost(features, probs, notes = {}) {
     const impact = 1 - len.factor;
     issues.push({ lever: len.lever, subscore: 'clarity', impact, severity: severityOf(impact), ...(len.overBy ? { overBy: len.overBy } : {}) });
   }
-  if (f.invitesReply) {
+  if (f.dmLeadMagnet) {
+    issues.push({ lever: 'dm-bait', subscore: 'engagement', impact: 0.18, severity: 'high' });
+  } else if (f.genericEngagementBait || (f.invitesReply && !f.specificReplyPrompt && !f.genuineTension)) {
     issues.push({ lever: 'reply-bait', subscore: 'engagement', impact: 0.12, severity: 'medium' });
   }
   issues.sort((a, b) => b.impact - a.impact);
@@ -285,7 +334,7 @@ export function scorePost(features, probs, notes = {}) {
   return {
     platform: 'x',
     score: overall,
-    subscores: { engagement, safety, reach: reachScore, hook, clarity },
+    subscores: { engagement, safety, reach: reachScore, hook, clarity, save },
     expectedValue: { upside: round(up, 2), downside: round(down, 2), net: round(net, 2) },
     reachMultiplier: round(reach.multiplier, 3),
     lengthFactor: round(len.factor, 3),

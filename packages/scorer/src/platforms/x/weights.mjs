@@ -49,6 +49,13 @@ export const ACTION_WEIGHTS = {
   openLink: 0.2, // open a link in the post.
   click: 0.4, // click into the post (open the detail view).
   like: 0.5, // "favorite" — cheap and plentiful; the unit others compare against.
+  // Bookmark/save is NOT a published param.rs ranker head (bookmark_count is
+  // hydrated as a candidate feature, but there is no BookmarkWeight). We still
+  // score it as its own action: Ethan's Dec 30 2026 feed scan showed reference
+  // and breakdown posts pulling ~1.6x more bookmarks than likes, so saveability
+  // must not be lumped into likes. Heuristic weight sits between a like and a
+  // share-button — more intentional than a like, less rare than a copy-link.
+  bookmark: 1.5,
   retweet: 1.0, // repost with no added commentary.
   share: 2.0, // the share button (share sheet).
   followAuthor: 4.0, // a follow straight from the post — a strong quality signal.
@@ -85,6 +92,7 @@ export const POSITIVE_ACTIONS = [
   'openLink',
   'click',
   'like',
+  'bookmark',
   'retweet',
   'share',
   'followAuthor',
@@ -107,7 +115,11 @@ export const NEGATIVE_ACTIONS = [
 // small, so realized EV is small) so a genuinely strong, low-risk post lands in
 // the high 80s / low 90s rather than pinning at 100. Tunable; it only affects
 // the absolute number, not the ranking of two posts.
-export const REFERENCE_EV = 0.24;
+export const REFERENCE_EV = 0.32;
+
+// P(bookmark) of a strong saveable post, used to normalize the 0–100 save
+// subscore. Independent of REFERENCE_EV so likes cannot stand in for saves.
+export const SAVE_REFERENCE_P = 0.035;
 
 // A representative negative weight used to scale the "safety" subscore (how much
 // predicted negative feedback is eating the post). Mute is the median-ish of the

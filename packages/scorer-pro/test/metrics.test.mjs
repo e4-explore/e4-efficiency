@@ -37,6 +37,14 @@ test('actualScore handles zero impressions gracefully', () => {
   assert.equal(actualScore({ impressions: 0, likes: 5 }).score, null);
 });
 
+test('actualScore counts bookmarks separately from likes', () => {
+  const likesOnly = actualScore({ impressions: 1000, likes: 20, replies: 0, reposts: 0, quotes: 0, bookmarks: 0, shares: 0, follows: 0, profileClicks: 0, urlClicks: 0, detailExpands: 0, mediaViews: 0, engagements: 20 });
+  const withSaves = actualScore({ impressions: 1000, likes: 20, replies: 0, reposts: 0, quotes: 0, bookmarks: 32, shares: 0, follows: 0, profileClicks: 0, urlClicks: 0, detailExpands: 0, mediaViews: 0, engagements: 52 });
+  assert.ok(withSaves.rates.bookmark > 0);
+  assert.equal(likesOnly.rates.bookmark, 0);
+  assert.ok(withSaves.score > likesOnly.score);
+});
+
 test('mergeActuals matches by tweet_id and fills in actual + measured_at', () => {
   const rows = parseAnalyticsCsv(CSV);
   const history = [

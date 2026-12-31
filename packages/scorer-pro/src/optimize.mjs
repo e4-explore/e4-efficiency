@@ -35,7 +35,7 @@ ${constraints || '- Keep the same meaning and facts.\n- Sound like a real person
 
 Rewrite the post to score higher. Keep it truthful to the original meaning. Do not add hashtags or emoji unless they genuinely help. Do not fabricate media or links.
 
-Any opinion, take, or question you use must be genuinely supported by the post and the constraints/context above, never invented to farm engagement, and never clickbait. If there's no honest, specific take to make, keep it a clean factual post rather than forcing a question.
+Any opinion, take, or question you use must be genuinely supported by the post and the constraints/context above, never invented to farm engagement, and never clickbait. If there's no honest, specific take to make, keep it a clean factual post rather than forcing a question. Never add "comment X and I'll DM you" lead-magnet bait. Prefer opening on one concrete artifact (an exact prompt, a real number, or a before/after) when the facts support it.
 
 Return ONLY JSON: { "post_text": string, "rationale": string }`;
 }

@@ -28,6 +28,7 @@ function buildPrompt(features) {
 - quote ${ACTION_WEIGHTS.quote}, any reply ${ACTION_WEIGHTS.reply}, share-via-DM ${ACTION_WEIGHTS.shareViaDm}
 - follow-from-post ${ACTION_WEIGHTS.followAuthor}, share-button ${ACTION_WEIGHTS.share}, repost ${ACTION_WEIGHTS.retweet}
 - like ${ACTION_WEIGHTS.like}, post-click ${ACTION_WEIGHTS.click}, link-open ${ACTION_WEIGHTS.openLink}
+- bookmark/save ${ACTION_WEIGHTS.bookmark} (OUR heuristic, not a published param.rs head). Score bookmarks separately from likes: reference and breakdown posts often pull more saves than likes, so a high like probability must not stand in for P(bookmark).
 - photo-expand / video-open / quality-video-view / quoted-click ${ACTION_WEIGHTS.photoExpand} each (tiny)
 - continuous dwell time ${ACTION_WEIGHTS.contDwellTime} (nearly nothing). Yes/no dwell ${ACTION_WEIGHTS.dwell} and profile-click ${ACTION_WEIGHTS.profileClick} are literally worth ZERO
 NEGATIVES dwarf everything: report ${ACTION_WEIGHTS.report}, mute ${ACTION_WEIGHTS.muteAuthor} (worse than block), not-interested ${ACTION_WEIGHTS.notInterested}, block ${ACTION_WEIGHTS.blockAuthor}, scrolled-past-without-dwelling ${ACTION_WEIGHTS.notDwelled}. One predicted report is ~468 likes of damage.
@@ -36,7 +37,12 @@ Feed context that shapes what actually wins (judge with it in mind):
 - Most reach for a small/creator account is OUT-OF-NETWORK, taxed x0.75. The only things that beat that tax are ORIGINALS a STRANGER with zero context will reply to, quote, DM, or copy-link. Replies/reposts are taxed x0.75 even for followers, so they aren't a reach play. Likes, profile visits and time-on-post are almost decorative.
 - Ranking and visibility are separate machines: even a high-scoring post gets DROPPED from out-of-network recommendations if it trips a spam / "Do Not Amplify" / NSFW / misleading label. So spicy-but-risky loses to safe-but-substantive.
 
-Estimate, for a typical reader who sees this post, the PROBABILITY (0..1) of each action. Be calibrated: likes come from a small fraction of viewers; replies rarer; copy-link/DM/quote/follow rarest; the negatives are very rare but catastrophic when they fire. photo-expand/video-open/quality-view only apply with media (video quality view needs a ≥10s video). Reward original, substantive posts a stranger would forward or argue with; mark down bland/recycled/low-effort posts; flag real report/mute/block/not-interested risk for anything spammy, misleading, inflammatory, or engagement-farming.
+Estimate, for a typical reader who sees this post, the PROBABILITY (0..1) of each action. Be calibrated: likes come from a small fraction of viewers; bookmarks/saves are a SEPARATE action (people save reference posts, exact prompts, breakdowns, and real numbers even when they do not like); replies rarer; copy-link/DM/quote/follow rarest; the negatives are very rare but catastrophic when they fire. photo-expand/video-open/quality-view only apply with media (video quality view needs a ≥10s video). Reward original, substantive posts a stranger would forward or argue with; mark down bland/recycled/low-effort posts; flag real report/mute/block/not-interested risk for anything spammy, misleading, inflammatory, or engagement-farming.
+
+Craft rules for this grade:
+- Reward opening with ONE concrete artifact in line 1: an exact prompt, a real or unflattering number, or a concrete before/after. Raise hookStrength when line 1 does that.
+- Short, punchy, comedic or observational TEXT-ONLY posts should NOT be marked down just because no image or video is attached. Missing media still hurts a product caption or changelog line that needed a visual.
+- Reward real tension, or ONE easy specific reply prompt a stranger can answer in a few words. Keep marking down generic engagement bait ("thoughts?", "what do you think?", "drop a reply"). Explicitly penalize "comment [word] and I'll DM you" / "reply YES for the prompt" lead-magnet bait: lower like/bookmark/share, raise notInterested.
 
 POST:
 """
@@ -47,13 +53,13 @@ Has media attached: ${features.hasMedia ? features.mediaType : 'no'}
 Return ONLY JSON:
 {
   "probabilities": {
-    "like": 0..1, "click": 0..1, "openLink": 0..1, "retweet": 0..1, "quote": 0..1,
+    "like": 0..1, "bookmark": 0..1, "click": 0..1, "openLink": 0..1, "retweet": 0..1, "quote": 0..1,
     "reply": 0..1, "shareViaDm": 0..1, "share": 0..1, "shareViaCopyLink": 0..1,
     "followAuthor": 0..1, "bidiFollowReplyBoost": 0..1, "photoExpand": 0..1,
     "videoOpen": 0..1, "vqv": 0..1, "contDwellTime": 0..1,
     "report": 0..1, "muteAuthor": 0..1, "notInterested": 0..1, "blockAuthor": 0..1, "notDwelled": 0..1
   },
-  "hookStrength": 0..1,   // does the first line stop the scroll?
+  "hookStrength": 0..1,   // does line 1 stop the scroll? Highest when it opens on one concrete artifact.
   "clarity": 0..1,        // is the one idea instantly clear?
   "critique": "one sentence on the single biggest thing holding this post back",
   "suggestions": ["specific, actionable rewrite ideas (semantic, not mechanical)"]

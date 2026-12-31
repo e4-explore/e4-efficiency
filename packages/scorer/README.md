@@ -4,7 +4,7 @@ Score a social post the way the target platform's algorithm would **before you
 publish**. Clean-room from documented signals. **X (Twitter) first**;
 platform-agnostic surface so more slot in later.
 
-This is the **free tier**: paste a draft, get a 0–100 score, five subscores, and
+This is the **free tier**: paste a draft, get a 0–100 score, six subscores, and
 the **named issues** holding it back (which levers are weak). Deterministic,
 offline, zero dependencies, no key. It's the diagnosis.
 
@@ -33,6 +33,9 @@ The weights that matter (all from `param.rs`):
 - **Quote / reply / share-via-DM `+5`**, **follow-from-post `+4`**, share-button
   `+2`, repost `+1`.
 - A **like is only `+0.5`**, a post-click `+0.4`, a link-open `+0.2`.
+- **Bookmarks/saves are scored separately** (`bookmark +1.5`, heuristic — the
+  published ranker has no bookmark head). `subscores.save` is the 0–100
+  saveability read; do not treat likes as a stand-in for saves.
 - **Profile-click `0` and yes/no dwell `0`** — literally worth nothing. Continuous
   dwell time is `+0.004` (nearly nothing). Photo-expand / video-open /
   quality-view are `+0.05` each.
@@ -69,7 +72,7 @@ import { evaluatePost } from '@e4/post-scorer';
 
 const r = await evaluatePost('rebuilt onboarding, first win in 30s now', { platform: 'x' });
 // r.score            0–100
-// r.subscores        { engagement, safety, reach, hook, clarity }
+// r.subscores        { engagement, safety, reach, hook, clarity, save }
 // r.issues[]         [{ lever, subscore, severity, impact }]  — named, no fix text
 // r.fixesAvailable   count of paid fixes
 ```

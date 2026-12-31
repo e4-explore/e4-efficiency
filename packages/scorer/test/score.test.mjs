@@ -62,11 +62,47 @@ test('length factor peaks in the ideal band and flags a lever when off', () => {
   assert.ok(lengthFactor(extractFeatures('x'.repeat(275))).factor < 1);
 });
 
-test('a plain statement does not rank below the same line with a bait question', async () => {
+test('a plain statement does not rank below the same line with generic bait', async () => {
   const statement = 'Tab bar can float now, so the same nav works as a rounded card or full-bleed.';
   const flat = await evaluate({ text: statement, hasMedia: true, mediaType: 'image' });
-  const baity = await evaluate({ text: `${statement} Which layout do you use?`, hasMedia: true, mediaType: 'image' });
+  const baity = await evaluate({ text: `${statement} What do you think?`, hasMedia: true, mediaType: 'image' });
   assert.ok(flat.score >= baity.score, `statement ${flat.score} should be >= bait ${baity.score}`);
+  assert.ok(baity.issues.some((i) => i.lever === 'reply-bait'));
+});
+
+test('bookmarks/saves are a distinct subscore, higher on a reference post than a like-y aside', async () => {
+  const reference = await evaluate('cut onboarding from 3 minutes to 30 seconds. the slow step was the email check.');
+  const aside = await evaluate('custom cursors. Say less 👻');
+  assert.equal(typeof reference.subscores.save, 'number');
+  assert.ok(reference.subscores.save > aside.subscores.save, `reference save ${reference.subscores.save} should beat aside ${aside.subscores.save}`);
+  assert.ok(reference.probabilities.bookmark > aside.probabilities.bookmark);
+  assert.notEqual(reference.probabilities.bookmark, reference.probabilities.like);
+});
+
+test('opening on a concrete artifact raises the hook over a vague first line', async () => {
+  const concrete = await evaluate('cut onboarding from 3 minutes to 30 seconds.');
+  const vague = await evaluate('made onboarding faster for new people today.');
+  assert.ok(concrete.subscores.hook > vague.subscores.hook, `concrete hook ${concrete.subscores.hook} vs vague ${vague.subscores.hook}`);
+  assert.ok(concrete.score >= vague.score);
+});
+
+test('short punchy text-only humor is not flagged no-media; a product caption still is', async () => {
+  const joke = await evaluate('custom cursors. Say less 👻');
+  const caption = await evaluate('I made the tab bar float, so the same nav can sit as a rounded card or run edge to edge.');
+  assert.ok(!joke.issues.some((i) => i.lever === 'no-media'));
+  assert.ok(caption.issues.some((i) => i.lever === 'no-media'));
+});
+
+test('DM lead-magnet bait is penalized harder than a plain statement; one specific question is not reply-bait', async () => {
+  const statement = 'Tab bar can float now, so the same nav works as a rounded card or full-bleed.';
+  const flat = await evaluate({ text: statement, hasMedia: true, mediaType: 'image' });
+  const dm = await evaluate({ text: `${statement} Comment GUIDE and I'll DM you.`, hasMedia: true, mediaType: 'image' });
+  const specific = await evaluate({ text: `${statement} Which layout do you use?`, hasMedia: true, mediaType: 'image' });
+  assert.ok(dm.issues.some((i) => i.lever === 'dm-bait'));
+  assert.ok(dm.score < flat.score, `dm bait ${dm.score} should score below statement ${flat.score}`);
+  assert.ok(!specific.issues.some((i) => i.lever === 'reply-bait'));
+  assert.ok(!specific.issues.some((i) => i.lever === 'dm-bait'));
+  assert.ok(specific.score >= dm.score);
 });
 
 test('a hashtag or em dash lowers the score, and emoji stays neutral', async () => {
