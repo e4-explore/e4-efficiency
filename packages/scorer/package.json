@@ -1,6 +1,6 @@
 {
   "name": "@e4/post-scorer",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Clean-room, algorithm-informed evaluator that scores a social post before it's published and iterates it toward maximum reach/engagement. X (Twitter) first.",

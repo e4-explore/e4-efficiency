@@ -32,6 +32,7 @@ test('gradeWithLlm returns an LLM grade with NO license, and withholds written f
   assert.equal(r.predictionSource, 'hybrid'); // the SAME LLM grade paid users get
   assert.equal(typeof r.score, 'number');
   assert.equal(typeof r.subscores.hook, 'number');
+  assert.equal(typeof r.subscores.save, 'number');
   assert.equal(r.critique, 'lead with the number'); // critique (diagnosis) is free
   assert.equal(r.suggestions, undefined); // written fixes are NOT free
 });

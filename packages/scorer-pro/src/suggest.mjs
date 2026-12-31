@@ -16,7 +16,8 @@ const LEVER_TEXT = {
   'length-thin': 'Too thin to say much. Add the specific detail or the "why it matters" so there\'s something to engage with.',
   'length-crammed': "Getting crammed near the limit. Cut anything that isn't the one idea.",
   'length-over': (i) => `Over the 280-char limit${i.overBy ? ` by ${i.overBy}` : ''}. Tighten it or split into a thread.`,
-  'reply-bait': 'Drop the bait question. A plain statement of what shipped scores better than a line added just to farm replies.',
+  'reply-bait': 'Drop the generic bait question. A plain statement, real tension, or one easy specific question scores better than "thoughts?" or "drop a reply".',
+  'dm-bait': 'Drop the "comment X and I\'ll DM you" lead magnet. That pattern reads as bait and gets marked down; put the useful detail in the post or a normal reply instead.',
 };
 
 function textFor(issue) {

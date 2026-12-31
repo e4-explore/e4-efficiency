@@ -92,8 +92,11 @@ What a good post is:
 - Write as Ethan (@e4_explore), like he is texting a friend a screen recording of something he just made.
 - Casual, warm, self-deprecating, and into small design details.
 - Find the one thing a viewer would notice, then add his reason, reaction, or a dry aside.
+- Open on one concrete artifact when the change has one: the exact thing that shipped, a real number, or a before/after. Do not invent a metric.
 - One or two short beats. Under 280 characters, ideally under 160. Natural mixed casing. Lowercase is optional.
 - A stranger can tell what changed, and it sounds like Ethan, not a release note.
+- A short punchy observational aside can stand as text when capture fails. Prefer the screenshot or clip when the change is visual.
+- If the change has a reusable detail, write it so someone would save the post. Do not pad it into a thread.
 - Only claim what actually shipped. Never invent facts, anecdotes, or feelings presented as specific events.
 - Stay different from last week's post in the angle and the detail, not by shuffling the first word.
 `.trim();
@@ -152,6 +155,7 @@ Do NOT write like AI, a company, or a launch:
 - No corporate "we". Write as Ethan.
 - No exclamation marks. No hashtags. No marketing language. No extra emoji beyond one reaction emoji.
 - No generic engagement questions, changelog phrasing ("Added", "Fixed", "Renamed the..."), or forced jokes.
+- No "comment X and I'll DM you" or "reply YES for the prompt" lead magnets. Put the useful detail in the post.
 ${limitLine}
 
 Keep it a statement:
@@ -247,6 +251,8 @@ export function lintVoice(text) {
   // Cheap reply-farming phrases (clickbait) — a genuine question is fine, these aren't.
   const farm = t.match(/\b(?:agree|thoughts)\?|\b(?:am i wrong|change my mind|who else|retweet if|tell me below|like if|comment below|sound off)\b|\bdrop a (?:reply|comment|like|❤)/i);
   if (farm) violations.push({ rule: 'reply-farm', detail: farm[0] });
+  const dmBait = t.match(/\b(?:comment|reply|drop)\s+["'“]?[A-Za-z0-9_]{1,24}["'”]?\s+(?:and|&)\s+(?:i(?:['’]ll| will)\s+)?(?:dm|send|message)\b|\b(?:comment|reply)\s+["'“]?[A-Za-z0-9_]{1,24}["'”]?\s+(?:for|to get)\b|\bi(?:['’]ll| will)\s+dm\s+you\b/i);
+  if (dmBait) violations.push({ rule: 'dm-bait', detail: dmBait[0] });
   // Auto-posts stay statements. A trailing question is how the engagement scorer
   // tries to lift a draft, and it fights the one-idea voice.
   if (/\?/.test(t)) violations.push({ rule: 'question' });
@@ -2813,7 +2819,7 @@ ${RUBRIC}
 
 ${POST_EXAMPLES}
 
-You are the editor. Rewrite the draft as Ethan texting a friend a screen recording. Keep one idea: the thing a viewer would notice, plus his reason, reaction, or a dry aside. Use one angle. Stay inside the voice rules. If the draft is already strong, tighten it; do not pad it. A single reaction emoji is fine when it adds a reaction. Do not add a question, hashtags, extra emoji, or marketing language. Only claim what the commit, PR, and attached media support. Two short beats are fine. Do not collapse a good two-beat post into a release note.
+You are the editor. Rewrite the draft as Ethan texting a friend a screen recording. Keep one idea: the thing a viewer would notice, plus his reason, reaction, or a dry aside. Use one angle. Stay inside the voice rules. If the draft is already strong, tighten it; do not pad it. Open on the concrete artifact when the facts support it. A single reaction emoji is fine when it adds a reaction. Do not add a question, hashtags, extra emoji, marketing language, or a "comment X and I'll DM you" line. Only claim what the commit, PR, and attached media support. Two short beats are fine. Do not collapse a good two-beat post into a release note.
 
 Keep the draft clean of misleading claims. Clear and in his voice beats a louder post.
 
@@ -2836,8 +2842,8 @@ Return ONLY JSON: { "post_text": string, "critique": string }`,
     }
 
     // ---- 4a. pick among a few voice-compliant drafts ----
-    // The engagement scorer rewards questions and does not enforce Ethan's
-    // writing rules, so ranking is voice-first. The free scorer is only a
+    // The engagement scorer does not enforce Ethan's writing rules (auto-posts
+    // stay statements), so ranking is voice-first. The free scorer is only a
     // tiebreaker among drafts that already pass lintVoice.
     if (PICK_BEST_DRAFT && HAS_GEMINI) {
       try {

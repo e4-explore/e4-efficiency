@@ -7,7 +7,7 @@ All routes are under `/api/v1/`. All error responses are `{ "error": string, "co
 CORS allows the origins in `ALLOWED_ORIGINS`, plus HTTPS Cloudflare Pages preview hosts matching `*.post-scorer-web.pages.dev`.
 
 ## GET /api/v1/health
-`200 → { "ok": true, "version": "0.3.0", "llmConfigured": bool, "deferralConfigured": bool }`
+`200 → { "ok": true, "version": "0.4.0", "llmConfigured": bool, "deferralConfigured": bool }`
 
 `llmConfigured` is true when the Worker has a `GEMINI_API_KEY` binding. It does not prove the key works.
 `deferralConfigured` is true only when `ENQUEUE_TOKEN` and the four X posting secrets are present.
@@ -32,13 +32,13 @@ Response `200`:
 ```json
 {
   "score": 68,
-  "subscores": { "engagement": 70, "safety": 90, "reach": 96, "hook": 78, "clarity": 100 },
+  "subscores": { "engagement": 70, "safety": 90, "reach": 96, "hook": 78, "clarity": 100, "save": 64 },
   "issues": [],
   "critique": "one-line semantic read, or null on the deterministic path",
   "fixesAvailable": 0,
   "tier": "free",
   "predictionSource": "hybrid",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "overLimit": false,
   "charCount": 77,
   "charLimit": 280,
@@ -46,6 +46,13 @@ Response `200`:
   "predictionError": null
 }
 ```
+`subscores.save` is the 0–100 bookmark/saveability score. It is tracked separately
+from likes and from `subscores.engagement`. Existing fields are unchanged;
+`post-scorer-web` should read `subscores.save` when it wants the save signal.
+Named issues may now include `dm-bait` ("comment X and I'll DM you") alongside
+`reply-bait` (generic engagement bait). Short punchy text-only humor is not
+flagged `no-media`.
+
 Errors: `400 BAD_REQUEST`, `405 METHOD_NOT_ALLOWED`, `413 PAYLOAD_TOO_LARGE`, `429 RATE_LIMITED` (with `Retry-After`).
 
 ## POST /api/v1/pro/*  (paid — the tools that CHANGE the post)

@@ -55,7 +55,7 @@ test('POST /api/v1/score returns the score shape for a real draft', async () => 
   assert.equal(res.status, 200);
   const j = await res.json();
   assert.equal(typeof j.score, 'number');
-  for (const k of ['engagement', 'safety', 'reach', 'hook', 'clarity']) assert.equal(typeof j.subscores[k], 'number');
+  for (const k of ['engagement', 'safety', 'reach', 'hook', 'clarity', 'save']) assert.equal(typeof j.subscores[k], 'number');
   assert.ok(Array.isArray(j.issues));
   assert.equal(j.tier, 'free');
   assert.equal(typeof j.version, 'string');

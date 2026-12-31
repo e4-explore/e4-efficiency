@@ -97,6 +97,12 @@ test('flags any hashtag and any question', () => {
   assert.ok(!rules('tab bar can float now, so the same nav works as a card').includes('hashtags'));
 });
 
+test('flags comment-and-DM lead magnets without relaxing the statement voice', () => {
+  assert.ok(rules("tab bar can float now. comment GUIDE and I'll DM you.").includes('dm-bait'));
+  assert.ok(!rules('tab bar can float now, so the same nav works as a card').includes('dm-bait'));
+  assert.ok(rules('tab bar can float now. which layout do you use?').includes('question'));
+});
+
 test('after stripAiTells, the removed tells no longer lint', () => {
   const before = "Here's the thing: this is a really big change.";
   const after = stripAiTells(before);

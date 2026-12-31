@@ -121,6 +121,7 @@ export function actualScore(metrics) {
 
   const rate = {
     like: metrics.likes / impr,
+    bookmark: (metrics.bookmarks || 0) / impr,
     retweet: metrics.reposts / impr,
     reply: metrics.replies / impr,
     quote: metrics.quotes / impr,
@@ -130,8 +131,8 @@ export function actualScore(metrics) {
     click: metrics.detailExpands / impr, // post/detail clicks (weight 0.4)
     openLink: metrics.urlClicks / impr, // link opens (weight 0.2)
     vqv: metrics.mediaViews / impr, // video quality views (weight 0.05)
-    // Bookmarks/saves and the negative-feedback actions aren't in the export;
-    // bookmarks aren't a scored action in the current formula, so both are 0.
+    // Negative-feedback actions aren't in the export, so they stay 0.
+    // Bookmarks/saves ARE scored when the export includes them.
   };
   let ev = 0;
   for (const [action, r] of Object.entries(rate)) ev += (ACTION_WEIGHTS[action] || 0) * r;
