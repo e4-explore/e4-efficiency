@@ -35,6 +35,8 @@
 //      Append to history.jsonl (the workflow commits it back so future runs
 //      learn from past posts).
 //
+// Source of truth for Ethan's voice: e4-explore/hq marketing/x-voice-guide.md.
+// Edit that guide first, then update the matching rules here for project updates.
 // Edit VOICE to retune tone; edit RUBRIC to retune the editor.
 //
 // NOTE: the deploy-gate (wait for the pushed commit to be live before
@@ -87,6 +89,8 @@ const GEMINI_ROUND_DELAYS_MS = [30_000, 60_000, 120_000];
 const GEMINI_WAIT_BUDGET_MS = 240_000;
 const geminiWaitBudget = { remainingMs: GEMINI_WAIT_BUDGET_MS };
 
+// RUBRIC, POST_EXAMPLES, and buildVoice are synced from e4-explore/hq
+// marketing/x-voice-guide.md (source of truth), keeping the rules that fit project updates.
 const RUBRIC = `
 What a good post is:
 - Write as Ethan (@e4_explore), like he is texting a friend a screen recording of something he just made.
@@ -98,6 +102,8 @@ What a good post is:
 - A short punchy observational aside can stand as text when capture fails. Prefer the screenshot or clip when the change is visual.
 - If the change has a reusable detail, write it so someone would save the post. Do not pad it into a thread.
 - Only claim what actually shipped. Never invent facts, anecdotes, or feelings presented as specific events.
+- Skip self-introductions and lead with the specific thing Ethan made or did, plus a real personal reason or reaction.
+- Prefer sentence case; natural lowercase is still fine. Do not lowercase "I" as a style rule.
 - Stay different from last week's post in the angle and the detail, not by shuffling the first word.
 `.trim();
 
@@ -126,7 +132,7 @@ Bad posts (do not write like this):
 - "Internal branch merge to keep the codebase synchronized, with no user-facing changes."
 `.trim();
 
-function buildVoice(includeCommitLink) {
+export function buildVoice(includeCommitLink) {
   const limitLine = includeCommitLink
     ? '- Under 240 characters total (room is reserved for an auto-appended commit link).'
     : '- Under 280 characters total.';
@@ -137,6 +143,9 @@ Voice rules (follow strictly):
 - Choose one angle: (1) show it and react, (2) lead with the real reason he built it, (3) say goodbye to the old version, (4) personify the feature or use one light pun, (5) invite people to try it, or (6) use a familiar comparison.
 - One or two short beats. Under 280 characters, ideally under 160. Natural mixed casing. Lowercase is optional. Natural ellipses ("...") are fine.
 - A single reaction emoji is allowed when it genuinely adds a reaction: 😂 😅 🤷 👀 👋. The reference posts also use 👻 the same way.
+- Skip introductions about yourself (no "Product designer here"). Go straight to the thing, the joke, or the reaction.
+- Connect to something specific Ethan actually made or did, only when the source material supports it, rather than a generic reaction.
+- Default to sentence case. Natural lowercase is still fine, and mixed casing can keep casual words. Do not force every post to be lowercase or lowercase "I" as a style rule.
 - Never invent facts, anecdotes, or feelings presented as specific events. Do not imitate Ethan's old automated posts.
 - Check that a stranger can tell what changed, and that it sounds like Ethan, not a release note.
 - Always name the exact screen recording or screenshot to attach. Prefer a short clip when the change is an interaction.
