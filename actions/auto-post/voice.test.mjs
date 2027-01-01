@@ -134,3 +134,16 @@ test('bundled and vendored poster copies are identical and point to the source o
   assert.equal(read('./post.mjs'), read('../../templates/post.mjs'));
   assert.ok(read('./post.mjs').includes('e4-explore/hq marketing/x-voice-guide.md'));
 });
+
+test('synced voice rules prevent invented personal specifics and repeated phrases', () => {
+  for (const includeCommitLink of [false, true]) {
+    const voice = buildVoice(includeCommitLink);
+    assert.ok(voice.includes('Never invent personal specifics, tools, workflows, or features.'));
+    assert.ok(voice.includes('use a general observation instead.'));
+    assert.ok(voice.includes('Check recent posts and avoid reusing their distinctive phrases.'));
+  }
+  const source = readFileSync(new URL('./post.mjs', import.meta.url), 'utf8');
+  const rubric = source.split('const RUBRIC = ')[1].split('`.trim();')[0];
+  assert.ok(rubric.includes('Never invent personal specifics, tools, workflows, or features.'));
+  assert.ok(rubric.includes('Avoid reusing distinctive phrases from recent posts.'));
+});
