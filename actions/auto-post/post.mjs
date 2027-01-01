@@ -102,6 +102,8 @@ What a good post is:
 - A short punchy observational aside can stand as text when capture fails. Prefer the screenshot or clip when the change is visual.
 - If the change has a reusable detail, write it so someone would save the post. Do not pad it into a thread.
 - Only claim what actually shipped. Never invent facts, anecdotes, or feelings presented as specific events.
+- Never invent personal specifics, tools, workflows, or features. If the source material does not support a personal detail, use a general observation instead.
+- Avoid reusing distinctive phrases from recent posts. Vary the wording, not just the opening.
 - Skip self-introductions and lead with the specific thing Ethan made or did, plus a real personal reason or reaction.
 - Prefer sentence case; natural lowercase is still fine. Do not lowercase "I" as a style rule.
 - Stay different from last week's post in the angle and the detail, not by shuffling the first word.
@@ -147,6 +149,8 @@ Voice rules (follow strictly):
 - Connect to something specific Ethan actually made or did, only when the source material supports it, rather than a generic reaction.
 - Default to sentence case. Natural lowercase is still fine, and mixed casing can keep casual words. Do not force every post to be lowercase or lowercase "I" as a style rule.
 - Never invent facts, anecdotes, or feelings presented as specific events. Do not imitate Ethan's old automated posts.
+- Never invent personal specifics, tools, workflows, or features. If the source material does not support a personal detail, use a general observation instead.
+- Check recent posts and avoid reusing their distinctive phrases. Keep the wording fresh without banning Ethan's natural vocabulary.
 - Check that a stranger can tell what changed, and that it sounds like Ethan, not a release note.
 - Always name the exact screen recording or screenshot to attach. Prefer a short clip when the change is an interaction.
 - Only claim what actually shipped. If the commit message, PR, or diff does not support a detail, leave it out.
